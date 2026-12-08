@@ -488,6 +488,7 @@ export function renderWorkspaceHtml(): string {
   <script>
     let activeChannel = 'web';
     let pausedProposal = null;
+    let lastVmState = null;
     const chatFeed = document.getElementById('chat-feed');
     const vmViewport = document.getElementById('vm-viewport');
     const vmUrl = document.getElementById('vm-url');
@@ -506,6 +507,7 @@ export function renderWorkspaceHtml(): string {
 
     function renderVmState(state) {
       if (!state) return;
+      lastVmState = state;
       if (state.current_url && state.current_url !== 'about:blank') {
         vmUrl.textContent = state.current_url;
       }
@@ -641,6 +643,14 @@ export function renderWorkspaceHtml(): string {
         return;
       }
       pausedProposal = data.proposal;
+      if (lastVmState) {
+        renderVmState(lastVmState);
+      }
+      if (data.proposal.status === 'pending_approval') {
+        vmApprovalBar.classList.add('show');
+        document.getElementById('vm-approval-title').textContent =
+          'Approve €' + data.proposal.price_eur.toFixed(2) + ' · ' + data.proposal.title;
+      }
       addBubble('agent',
         '<strong>Browser VM paused at checkout (BL-1).</strong><br/>' +
         'Proposal <code>' + data.proposal.id + '</code> for <strong>' + item.title + ' (€' + item.price_eur.toFixed(2) + ')</strong> is waiting for your approval.'

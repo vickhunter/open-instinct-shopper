@@ -208,7 +208,7 @@ export function renderStorefrontHtml(options: {
 <body>
   <div class="nav">
     <div class="brand"><span class="brand-dot"></span> Caffè H-FARM Roastery</div>
-    <div class="nav-tag">TREVISO · AGENT-READY CHECKOUT</div>
+    <div class="nav-tag">TREVISO · SANDBOX DEMO CHECKOUT</div>
   </div>
 
   <div class="wrap">
@@ -238,7 +238,7 @@ export function renderStorefrontHtml(options: {
     <div class="checkout-card">
       <div id="step-checkout">
         <h3 class="checkout-title">Express Checkout</h3>
-        <p class="checkout-sub">Encrypted payment · Card details verified on submit</p>
+        <p class="checkout-sub">Sandbox demo checkout · Test cards only (no real charge)</p>
 
         <form id="checkout-form">
           <label for="buyer-name">Full Name</label>
