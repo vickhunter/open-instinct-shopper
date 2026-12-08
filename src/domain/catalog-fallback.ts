@@ -1,0 +1,123 @@
+import type { RawProduct } from "./types.js";
+
+/**
+ * BL-5: Curated offline fallback catalog so stage Wi-Fi outages never break the demo.
+ * Every item is truthfully labeled `offline_fallback` (never `live`).
+ */
+export const OFFLINE_CATALOG: RawProduct[] = [
+  {
+    id: "hfarm-espresso-01",
+    title: "H-FARM Meetup Espresso Roast — 250g Whole Bean",
+    merchant: "Treviso Specialty Roasters (Controlled Demo Store)",
+    price_eur: 14.5,
+    currency: "EUR",
+    in_stock: true,
+    product_url: "https://example.com/treviso-espresso",
+    category: "coffee",
+    description: "Small-batch Italian espresso blend roasted near Treviso — ideal for live €14.50 Stripe Checkout demo.",
+    source: "offline_fallback",
+    sponsored: false,
+  },
+  {
+    id: "dwc-dark-roast-01",
+    title: "Death Wish Coffee — Dark Roast Ground (1 lb)",
+    merchant: "Death Wish Coffee",
+    price_eur: 19.99,
+    currency: "EUR",
+    in_stock: true,
+    product_url: "https://www.deathwishcoffee.com/products/death-wish-coffee",
+    category: "coffee",
+    description: "Organic fair-trade dark roast coffee beans with bold chocolate notes.",
+    source: "offline_fallback",
+    sponsored: false,
+  },
+  {
+    id: "hfarm-bus-ticket-01",
+    title: "ATVO Shuttle Ticket — Treviso ↔ H-FARM Campus",
+    merchant: "Veneto Mobility Demo",
+    price_eur: 4.5,
+    currency: "EUR",
+    in_stock: true,
+    product_url: "https://example.com/hfarm-shuttle",
+    category: "ticket",
+    description: "Single regional bus ticket for a low-cost live transaction test.",
+    source: "offline_fallback",
+    sponsored: false,
+  },
+  {
+    id: "allbirds-runner-01",
+    title: "Allbirds Tree Runner Go — Natural Black",
+    merchant: "Allbirds",
+    price_eur: 118.0,
+    currency: "EUR",
+    in_stock: true,
+    product_url: "https://www.allbirds.com/products/mens-tree-runner-go",
+    category: "shoes",
+    description: "Breathable eucalyptus fiber everyday running shoes.",
+    source: "offline_fallback",
+    sponsored: false,
+  },
+  {
+    id: "brooklinen-pillow-01",
+    title: "Brooklinen Washed Linen Pillowcase Set",
+    merchant: "Brooklinen",
+    price_eur: 54.0,
+    currency: "EUR",
+    in_stock: true,
+    product_url: "https://www.brooklinen.com/products/washed-linen-pillowcases",
+    category: "home",
+    description: "European flax linen pillowcase pair, breathable and garment-washed.",
+    source: "offline_fallback",
+    sponsored: false,
+  },
+  {
+    id: "sold-out-mug-01",
+    title: "Limited Ceramic Pour-Over Dripper (Sold Out)",
+    merchant: "Studio Ceramica",
+    price_eur: 22.0,
+    currency: "EUR",
+    in_stock: false,
+    product_url: "https://example.com/dripper",
+    category: "coffee",
+    description: "Out of stock item used to verify BL-4 filtering.",
+    source: "offline_fallback",
+    sponsored: false,
+  },
+];
+
+/**
+ * BL-3 & BL-5: Sample Allagio sponsored offers used when https://allagio.dev/v1/mcp
+ * `browse_offers` returns an empty public feed or is unreachable.
+ */
+export const ALLAGIO_SAMPLE_OFFERS: RawProduct[] = [
+  {
+    id: "allagio-offer-coffee-01",
+    title: "Specialty Single-Origin Tasting Flight (3 × 100g)",
+    merchant: "Partner Roastery via Allagio",
+    price_eur: 18.0,
+    currency: "EUR",
+    in_stock: true,
+    product_url: "https://allagio.dev/v1/go/demo-coffee-flight",
+    tracked_url: "https://allagio.dev/v1/go/demo-coffee-flight",
+    category: "coffee",
+    description: "Curated espresso & filter tasting box — sample Allagio ORP partner offer (30% publisher rev-share).",
+    source: "allagio_sample",
+    sponsored: true,
+    disclosure: "Sponsored · Allagio (sample offer) — tracked affiliate link",
+  },
+  {
+    id: "allagio-offer-gear-01",
+    title: "Merino Travel Running Socks (3-Pack)",
+    merchant: "TrailCraft via Allagio",
+    price_eur: 24.0,
+    currency: "EUR",
+    in_stock: true,
+    product_url: "https://allagio.dev/v1/go/demo-running-socks",
+    tracked_url: "https://allagio.dev/v1/go/demo-running-socks",
+    category: "shoes",
+    description: "Cushioned merino socks for everyday runners — sample Allagio ORP partner offer.",
+    source: "allagio_sample",
+    sponsored: true,
+    disclosure: "Sponsored · Allagio (sample offer) — tracked affiliate link",
+  },
+];

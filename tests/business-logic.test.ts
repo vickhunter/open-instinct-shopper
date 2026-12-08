@@ -1,0 +1,247 @@
+import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { ALLAGIO_SAMPLE_OFFERS, OFFLINE_CATALOG } from "../src/domain/catalog-fallback.js";
+import { ProposalService } from "../src/domain/proposals.js";
+import { rankProducts } from "../src/domain/ranking.js";
+import { DomainError } from "../src/domain/types.js";
+
+function makeTestApp() {
+  return createApp({
+    publicBaseUrl: "http://localhost:8787",
+    maxOrderEur: 25,
+    dailyBudgetEur: 40,
+  });
+}
+
+describe("BL-1: Human-in-the-Loop Purchase Approval", () => {
+  it("never executes payment at proposal creation and requires a valid approval_token", async () => {
+    const svc = new ProposalService({ max_order_eur: 25, daily_budget_eur: 50 });
+    const prop = svc.createProposal({
+      product_id: "hfarm-espresso-01",
+      title: "H-FARM Espresso",
+      merchant: "Treviso Roasters",
+      price_eur: 14.5,
+      channel: "web",
+    });
+
+    expect(prop.status).toBe("pending_approval");
+    expect(prop.receipt_id).toBeUndefined();
+
+    let charges = 0;
+    const executor = async () => {
+      charges++;
+      return { payment_mode: "sandbox_demo" as const, receipt_id: `rcpt_${charges}` };
+    };
+
+    await expect(
+      svc.approveProposal(prop.id, "wrong_token", "human", executor)
+    ).rejects.toThrow(DomainError);
+    expect(charges).toBe(0);
+
+    const completed = await svc.approveProposal(
+      prop.id,
+      prop.approval_token,
+      "victor",
+      executor
+    );
+    expect(completed.status).toBe("completed");
+    expect(charges).toBe(1);
+
+    // Idempotency: re-approving must NOT charge a second time
+    const again = await svc.approveProposal(
+      prop.id,
+      prop.approval_token,
+      "victor",
+      executor
+    );
+    expect(again.receipt_id).toBe("rcpt_1");
+    expect(charges).toBe(1);
+  });
+});
+
+describe("BL-2: Hard Spend-Cap Enforcement", () => {
+  it("rejects proposals above max_order_eur or remaining daily_budget_eur", async () => {
+    const svc = new ProposalService({ max_order_eur: 25, daily_budget_eur: 30 });
+
+    expect(() =>
+      svc.createProposal({
+        product_id: "shoes-1",
+        title: "Allbirds",
+        merchant: "Allbirds",
+        price_eur: 118,
+        channel: "web",
+      })
+    ).toThrow(/exceeds per-order cap/i);
+
+    const p1 = svc.createProposal({
+      product_id: "coffee-1",
+      title: "Coffee 1",
+      merchant: "Roaster",
+      price_eur: 20,
+      channel: "web",
+    });
+    const p2 = svc.createProposal({
+      product_id: "coffee-2",
+      title: "Coffee 2",
+      merchant: "Roaster",
+      price_eur: 20,
+      channel: "web",
+    });
+
+    const exec = async () => ({
+      payment_mode: "sandbox_demo" as const,
+      receipt_id: "rcpt_ok",
+    });
+
+    await svc.approveProposal(p1.id, p1.approval_token, "victor", exec);
+
+    // Re-check at approval time prevents concurrent overspend (20 + 20 > 30)
+    await expect(
+      svc.approveProposal(p2.id, p2.approval_token, "victor", exec)
+    ).rejects.toThrow(/remaining daily budget/i);
+  });
+});
+
+describe("BL-3 & BL-4: Sponsored Disclosure & Deterministic Ranking", () => {
+  it("excludes out-of-stock items, preserves disclosure on sponsored items, and explains every pick", () => {
+    const ranked = rankProducts(
+      [...OFFLINE_CATALOG, ...ALLAGIO_SAMPLE_OFFERS],
+      "espresso coffee",
+      25
+    );
+
+    expect(ranked.some((r) => !r.in_stock)).toBe(false);
+    const sponsored = ranked.filter((r) => r.sponsored);
+    expect(sponsored.length).toBeGreaterThan(0);
+    for (const s of sponsored) {
+      expect(s.disclosure).toBeTruthy();
+      expect(s.disclosure).toContain("Sponsored");
+    }
+    for (const r of ranked) {
+      expect(r.match_score).toBeGreaterThanOrEqual(0);
+      expect(r.match_score).toBeLessThanOrEqual(100);
+      expect(r.reason.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("BL-5 & BL-6: Offline Fallback & Multi-Channel Parity (Web, Slack, Telegram, MCP)", () => {
+  it("serves offline fallback truthfully via /api/search", async () => {
+    const app = makeTestApp();
+    const res = await app.request("/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: "espresso coffee",
+        max_price_eur: 25,
+        include_sponsored: true,
+        offline_only: true,
+      }),
+    });
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { sources_used: string[]; results: unknown[] };
+    expect(data.sources_used).toContain("offline_fallback");
+    expect(data.sources_used).toContain("allagio_sample");
+    expect(data.results.length).toBeGreaterThan(0);
+  });
+
+  it("handles Slack /shop slash command and Block Kit approval", async () => {
+    const app = makeTestApp();
+    const form = new URLSearchParams({ text: "shuttle bus ticket" });
+    const slashRes = await app.request("/api/webhooks/slack", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form.toString(),
+    });
+    expect(slashRes.status).toBe(200);
+    const slashData = (await slashRes.json()) as {
+      blocks: Array<{ elements?: Array<{ value: string }> }>;
+    };
+    const approveValue = slashData.blocks[2].elements?.[0].value;
+    expect(approveValue).toBeTruthy();
+
+    const clickForm = new URLSearchParams({
+      payload: JSON.stringify({
+        user: { username: "victor" },
+        actions: [{ action_id: "approve_proposal", value: approveValue }],
+      }),
+    });
+    const clickRes = await app.request("/api/webhooks/slack", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: clickForm.toString(),
+    });
+    expect(clickRes.status).toBe(200);
+    const clickData = (await clickRes.json()) as { text: string };
+    expect(clickData.text).toContain("Approved");
+  });
+
+  it("handles Telegram /shop and inline callback approval", async () => {
+    const app = makeTestApp();
+    const msgRes = await app.request("/api/webhooks/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: { chat: { id: 12345 }, from: { username: "victor" }, text: "/shop bus ticket" },
+      }),
+    });
+    expect(msgRes.status).toBe(200);
+    const msgData = (await msgRes.json()) as {
+      proposal: { id: string; approval_token: string };
+    };
+    expect(msgData.proposal.id).toBeTruthy();
+
+    const cbRes = await app.request("/api/webhooks/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        callback_query: {
+          id: "cb_1",
+          from: { username: "victor" },
+          message: { chat: { id: 12345 } },
+          data: `approve:${msgData.proposal.id}:${msgData.proposal.approval_token}`,
+        },
+      }),
+    });
+    expect(cbRes.status).toBe(200);
+    const cbData = (await cbRes.json()) as { action: string };
+    expect(cbData.action).toBe("approved");
+  });
+
+  it("exposes MCP tools on POST /mcp enforcing BL-1 and BL-2", async () => {
+    const app = makeTestApp();
+    const listRes = await app.request("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+    });
+    expect(listRes.status).toBe(200);
+    const listData = (await listRes.json()) as { result: { tools: Array<{ name: string }> } };
+    expect(listData.result.tools.map((t) => t.name)).toContain("shop_search");
+    expect(listData.result.tools.map((t) => t.name)).toContain("propose_purchase");
+
+    const proposeRes = await app.request("/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "propose_purchase",
+          arguments: {
+            product_id: "too-expensive",
+            title: "Luxury Watch",
+            merchant: "Demo",
+            price_eur: 999,
+          },
+        },
+      }),
+    });
+    const proposeData = (await proposeRes.json()) as {
+      result: { isError: boolean; content: Array<{ text: string }> };
+    };
+    expect(proposeData.result.isError).toBe(true);
+    expect(proposeData.result.content[0].text).toContain("exceeds per-order cap");
+  });
+});

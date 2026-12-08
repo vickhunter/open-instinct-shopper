@@ -1,0 +1,137 @@
+openapi: 3.1.0
+info:
+  title: Open Instinct Shopper API
+  version: 1.0.0
+  description: >
+    Spec-first contract for the Open Instinct Personal Shopper.
+    All endpoints enforce the rules in docs/01-business-logic/rules.md.
+servers:
+  - url: http://localhost:8787
+    description: Local development
+paths:
+  /api/health:
+    get:
+      summary: Health check and active connector configuration
+      responses:
+        "200":
+          description: Service status and connector modes
+  /.well-known/ucp-profile.json:
+    get:
+      summary: UCP agent profile for Shopify /api/ucp/mcp discovery
+      responses:
+        "200":
+          description: Valid UCP agent profile JSON
+  /api/search:
+    post:
+      summary: Search products across Shopify stores and Allagio sponsored offers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                max_price_eur:
+                  type: number
+                include_sponsored:
+                  type: boolean
+                  default: true
+                offline_only:
+                  type: boolean
+                  default: false
+      responses:
+        "200":
+          description: Ranked recommendations with source provenance and disclosures
+  /api/budget:
+    get:
+      summary: Current spend cap, daily spend, and remaining budget
+      responses:
+        "200":
+          description: Budget status
+  /api/proposals:
+    get:
+      summary: List purchase proposals (newest first)
+      responses:
+        "200":
+          description: Proposal list
+    post:
+      summary: Create a pending human-in-the-loop purchase proposal (BL-1, BL-2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [product_id, title, merchant, price_eur, channel]
+              properties:
+                product_id: { type: string }
+                title: { type: string }
+                merchant: { type: string }
+                price_eur: { type: number }
+                currency: { type: string, default: EUR }
+                product_url: { type: string }
+                sponsored: { type: boolean, default: false }
+                disclosure: { type: string }
+                channel: { type: string, enum: [web, slack, telegram, mcp] }
+      responses:
+        "201":
+          description: Pending proposal created
+        "422":
+          description: Budget exceeded (BL-2)
+  /api/proposals/{id}/approve:
+    post:
+      summary: Explicitly approve a pending purchase proposal and create Stripe Checkout / receipt (BL-1)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approval_token]
+              properties:
+                approval_token: { type: string }
+                approved_by: { type: string }
+      responses:
+        "200":
+          description: Approved proposal with checkout URL or receipt
+        "403":
+          description: Invalid approval token
+        "422":
+          description: Budget exceeded at approval time
+  /api/proposals/{id}/reject:
+    post:
+      summary: Reject a pending purchase proposal
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Proposal marked rejected
+  /api/webhooks/slack:
+    post:
+      summary: Slack slash command, Events API, and Block Kit interactivity webhook
+      responses:
+        "200":
+          description: Slack response payload
+  /api/webhooks/telegram:
+    post:
+      summary: Telegram Bot API webhook (commands & inline approval buttons)
+      responses:
+        "200":
+          description: Telegram webhook acknowledgement
+  /mcp:
+    post:
+      summary: JSON-RPC 2.0 MCP server endpoint (shop_search, propose_purchase, approve_purchase, get_budget_status)
+      responses:
+        "200":
+          description: JSON-RPC 2.0 response

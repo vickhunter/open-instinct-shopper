@@ -1,0 +1,8 @@
+name = "open-instinct-shopper"
+main = "src/worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+MAX_ORDER_EUR = "25"
+DAILY_BUDGET_EUR = "50"
+PUBLIC_BASE_URL = "https://open-instinct-shopper.workers.dev"

@@ -1,0 +1,102 @@
+export type ProductSource =
+  | "shopify_ucp_mcp"
+  | "shopify_storefront"
+  | "allagio_mcp"
+  | "allagio_sample"
+  | "offline_fallback";
+
+export type Channel = "web" | "slack" | "telegram" | "mcp";
+
+export interface RawProduct {
+  id: string;
+  title: string;
+  merchant: string;
+  price_eur: number;
+  currency: string;
+  in_stock: boolean;
+  product_url: string;
+  image_url?: string;
+  category?: string;
+  description?: string;
+  source: ProductSource;
+  sponsored: boolean;
+  disclosure?: string;
+  tracked_url?: string;
+}
+
+export interface RankedProduct extends RawProduct {
+  match_score: number;
+  reason: string;
+  within_budget: boolean;
+}
+
+export interface SearchRequest {
+  query: string;
+  max_price_eur?: number;
+  include_sponsored?: boolean;
+  offline_only?: boolean;
+}
+
+export interface SearchResponse {
+  query: string;
+  max_price_eur?: number;
+  results: RankedProduct[];
+  sources_used: ProductSource[];
+  generated_at: string;
+}
+
+export type ProposalStatus =
+  | "pending_approval"
+  | "approved"
+  | "completed"
+  | "rejected";
+
+export interface PurchaseProposal {
+  id: string;
+  approval_token: string;
+  product_id: string;
+  title: string;
+  merchant: string;
+  price_eur: number;
+  currency: string;
+  product_url?: string;
+  sponsored: boolean;
+  disclosure?: string;
+  channel: Channel;
+  status: ProposalStatus;
+  created_at: string;
+  decided_at?: string;
+  approved_by?: string;
+  payment_mode?: "stripe_live" | "stripe_test" | "sandbox_demo";
+  checkout_url?: string;
+  receipt_id?: string;
+}
+
+export interface BudgetConfig {
+  max_order_eur: number;
+  daily_budget_eur: number;
+}
+
+export interface BudgetStatus extends BudgetConfig {
+  spent_today_eur: number;
+  remaining_today_eur: number;
+  pending_count: number;
+  completed_count: number;
+}
+
+export class DomainError extends Error {
+  constructor(
+    public readonly code:
+      | "BUDGET_EXCEEDED"
+      | "INVALID_TOKEN"
+      | "NOT_FOUND"
+      | "DISCLOSURE_REQUIRED"
+      | "INVALID_INPUT",
+    message: string,
+    public readonly statusCode: number = 422,
+    public readonly details?: Record<string, unknown>
+  ) {
+    super(message);
+    this.name = "DomainError";
+  }
+}

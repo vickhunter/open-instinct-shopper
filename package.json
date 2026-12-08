@@ -1,0 +1,25 @@
+{
+  "name": "open-instinct-shopper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Open-source personal shopper agent — built with Devin following the Layered-Docs Blueprint (Shopify UCP MCP + Allagio + Stripe Checkout + Slack + Telegram + MCP Server).",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "deploy:cf": "wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^4.7.4",
+    "@hono/node-server": "^1.13.8"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "@types/node": "^22.13.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.7"
+  }
+}
