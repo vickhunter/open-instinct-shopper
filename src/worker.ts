@@ -23,6 +23,7 @@ export default {
       telegramBotToken: env.TELEGRAM_BOT_TOKEN,
       telegramChatId: env.TELEGRAM_CHAT_ID,
       allagioMcpUrl: env.ALLAGIO_MCP_URL,
+      enableBrowserVm: false,
     });
     return app.fetch(request);
   },

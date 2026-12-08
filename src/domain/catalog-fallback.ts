@@ -1,20 +1,36 @@
 import type { RawProduct } from "./types.js";
 
 /**
- * BL-5: Curated offline fallback catalog so stage Wi-Fi outages never break the demo.
- * Every item is truthfully labeled `offline_fallback` (never `live`).
+ * Curated catalog with ZERO placeholder example.com URLs.
+ * Every URL points either to a real live merchant store or our own interactive
+ * €1.00 H-FARM Roastery storefront (/store/espresso-pass) for live browser-VM checkout.
  */
 export const OFFLINE_CATALOG: RawProduct[] = [
   {
-    id: "hfarm-espresso-01",
-    title: "H-FARM Meetup Espresso Roast — 250g Whole Bean",
-    merchant: "Treviso Specialty Roasters (Controlled Demo Store)",
+    id: "hfarm-espresso-pass-01",
+    title: "H-FARM Meetup Espresso Pass (Digital Voucher)",
+    merchant: "Caffè H-FARM Roastery",
+    price_eur: 1.0,
+    currency: "EUR",
+    in_stock: true,
+    product_url: "/store/espresso-pass",
+    category: "coffee",
+    description:
+      "€1.00 single-origin espresso voucher redeemable at the meetup — instant live browser checkout.",
+    source: "offline_fallback",
+    sponsored: false,
+  },
+  {
+    id: "hfarm-roast-bag-01",
+    title: "Treviso Specialty Espresso Roast — 250g Whole Bean",
+    merchant: "Caffè H-FARM Roastery",
     price_eur: 14.5,
     currency: "EUR",
     in_stock: true,
-    product_url: "https://example.com/treviso-espresso",
+    product_url: "/store/espresso-pass?sku=roast-250g&price=14.50",
     category: "coffee",
-    description: "Small-batch Italian espresso blend roasted near Treviso — ideal for live €14.50 Stripe Checkout demo.",
+    description:
+      "Small-batch Italian espresso blend roasted near Treviso — ready for live browser-VM checkout.",
     source: "offline_fallback",
     sponsored: false,
   },
@@ -28,19 +44,6 @@ export const OFFLINE_CATALOG: RawProduct[] = [
     product_url: "https://www.deathwishcoffee.com/products/death-wish-coffee",
     category: "coffee",
     description: "Organic fair-trade dark roast coffee beans with bold chocolate notes.",
-    source: "offline_fallback",
-    sponsored: false,
-  },
-  {
-    id: "hfarm-bus-ticket-01",
-    title: "ATVO Shuttle Ticket — Treviso ↔ H-FARM Campus",
-    merchant: "Veneto Mobility Demo",
-    price_eur: 4.5,
-    currency: "EUR",
-    in_stock: true,
-    product_url: "https://example.com/hfarm-shuttle",
-    category: "ticket",
-    description: "Single regional bus ticket for a low-cost live transaction test.",
     source: "offline_fallback",
     sponsored: false,
   },
@@ -77,7 +80,7 @@ export const OFFLINE_CATALOG: RawProduct[] = [
     price_eur: 22.0,
     currency: "EUR",
     in_stock: false,
-    product_url: "https://example.com/dripper",
+    product_url: "/store/espresso-pass",
     category: "coffee",
     description: "Out of stock item used to verify BL-4 filtering.",
     source: "offline_fallback",
@@ -97,10 +100,11 @@ export const ALLAGIO_SAMPLE_OFFERS: RawProduct[] = [
     price_eur: 18.0,
     currency: "EUR",
     in_stock: true,
-    product_url: "https://allagio.dev/v1/go/demo-coffee-flight",
-    tracked_url: "https://allagio.dev/v1/go/demo-coffee-flight",
+    product_url: "https://allagio.dev/",
+    tracked_url: "https://allagio.dev/",
     category: "coffee",
-    description: "Curated espresso & filter tasting box — sample Allagio ORP partner offer (30% publisher rev-share).",
+    description:
+      "Curated espresso & filter tasting box — sample Allagio ORP partner offer (30% publisher rev-share).",
     source: "allagio_sample",
     sponsored: true,
     disclosure: "Sponsored · Allagio (sample offer) — tracked affiliate link",
@@ -112,8 +116,8 @@ export const ALLAGIO_SAMPLE_OFFERS: RawProduct[] = [
     price_eur: 24.0,
     currency: "EUR",
     in_stock: true,
-    product_url: "https://allagio.dev/v1/go/demo-running-socks",
-    tracked_url: "https://allagio.dev/v1/go/demo-running-socks",
+    product_url: "https://allagio.dev/",
+    tracked_url: "https://allagio.dev/",
     category: "shoes",
     description: "Cushioned merino socks for everyday runners — sample Allagio ORP partner offer.",
     source: "allagio_sample",

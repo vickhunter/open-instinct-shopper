@@ -10,6 +10,7 @@ function makeTestApp() {
     publicBaseUrl: "http://localhost:8787",
     maxOrderEur: 25,
     dailyBudgetEur: 40,
+    enableBrowserVm: false,
   });
 }
 
