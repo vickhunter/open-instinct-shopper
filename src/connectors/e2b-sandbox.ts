@@ -17,6 +17,9 @@ interface E2BDesktopHandle {
     start: () => Promise<void>;
     getUrl: () => string;
   };
+  files: {
+    write: (path: string, data: string) => Promise<unknown>;
+  };
   commands: {
     run: (
       cmd: string,
@@ -31,6 +34,32 @@ interface E2BDesktopHandle {
   wait: (ms: number) => Promise<void>;
   kill: () => Promise<void>;
 }
+
+const CDP_HOST_PROXY_PY = `
+import asyncio, re
+async def pipe(r, w, rewrite=False):
+    first = rewrite
+    try:
+        while True:
+            data = await r.read(65536)
+            if not data: break
+            if first:
+                data = re.sub(rb'(?i)\\r\\nHost:[^\\r\\n]+', b'\\r\\nHost: 127.0.0.1:9222', data, count=1)
+                first = False
+            w.write(data)
+            await w.drain()
+    except Exception:
+        pass
+    finally:
+        w.close()
+async def handle(cr, cw):
+    sr, sw = await asyncio.open_connection('127.0.0.1', 9222)
+    await asyncio.gather(pipe(cr, sw, True), pipe(sr, cw, False))
+async def main():
+    srv = await asyncio.start_server(handle, '0.0.0.0', 9223)
+    async with srv: await srv.serve_forever()
+asyncio.run(main())
+`;
 
 const SANDBOX_TTL_MS = 10 * 60 * 1000;
 
@@ -90,18 +119,16 @@ export class E2BSandboxManager {
     }
 
     if (!existing) {
-      const ch = await this.handle.commands.run(
-        "DISPLAY=:0 google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check --start-maximized --remote-debugging-port=9222 --remote-allow-origins='*' --user-data-dir=/tmp/pip-chrome about:blank >/tmp/pip-chrome.log 2>&1",
-        { background: true }
+      await this.handle.files.write("/tmp/cdp_proxy.py", CDP_HOST_PROXY_PY);
+      await this.handle.commands.run(
+        "setsid env DISPLAY=:0 google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check --start-maximized --remote-debugging-port=9222 --remote-allow-origins='*' --user-data-dir=/tmp/pip-chrome about:blank </dev/null >/tmp/pip-chrome.log 2>&1 & (pgrep -f '/tmp/cdp_proxy.py' >/dev/null 2>&1 || setsid python3 /tmp/cdp_proxy.py </dev/null >/tmp/pip-proxy.log 2>&1 &)"
       );
-      await ch.disconnect?.().catch(() => {});
+    } else {
+      await this.handle.files.write("/tmp/cdp_proxy.py", CDP_HOST_PROXY_PY);
+      await this.handle.commands.run(
+        "pgrep -f '/tmp/cdp_proxy.py' >/dev/null 2>&1 || setsid python3 /tmp/cdp_proxy.py </dev/null >/tmp/pip-proxy.log 2>&1 &"
+      );
     }
-
-    const sc = await this.handle.commands.run(
-      "pgrep -f 'TCP-LISTEN:9223' >/dev/null 2>&1 || socat TCP-LISTEN:9223,bind=0.0.0.0,fork,reuseaddr TCP:127.0.0.1:9222 >/tmp/pip-socat.log 2>&1",
-      { background: true }
-    );
-    await sc.disconnect?.().catch(() => {});
 
     for (let i = 0; i < 16; i++) {
       const url = await readVersion();
