@@ -282,9 +282,10 @@ export function renderStorefrontHtml(options: {
     document.getElementById('checkout-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const email = document.getElementById('buyer-email').value || 'victor@hfarm-meetup.dev';
+      const masked = email.includes('@') ? email.slice(0, 1) + '***@' + email.split('@')[1] : 'masked';
       const code = 'ORDER #HF-' + Math.floor(100000 + Math.random() * 900000);
       document.getElementById('order-code').textContent = code;
-      document.getElementById('receipt-email').textContent = email;
+      document.getElementById('receipt-email').textContent = masked;
       document.getElementById('step-checkout').classList.add('hidden');
       document.getElementById('order-confirmed').classList.remove('hidden');
     });
