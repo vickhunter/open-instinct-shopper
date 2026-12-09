@@ -17,16 +17,21 @@ interface E2BDesktopHandle {
     start: () => Promise<void>;
     getUrl: () => string;
   };
+  isRunning?: () => Promise<boolean>;
+  setTimeout?: (timeoutMs: number) => Promise<void>;
   open: (url: string) => Promise<void>;
   screenshot: (format?: "bytes") => Promise<Uint8Array>;
   wait: (ms: number) => Promise<void>;
   kill: () => Promise<void>;
 }
 
+const SANDBOX_TTL_MS = 10 * 60 * 1000;
+
 export class E2BSandboxManager {
   private apiKey?: string;
   private handle: E2BDesktopHandle | null = null;
   private session: E2BSandboxSession | null = null;
+  private expiresAt = 0;
 
   constructor(apiKey?: string) {
     this.apiKey = apiKey;
@@ -37,16 +42,37 @@ export class E2BSandboxManager {
   }
 
   getSession(): E2BSandboxSession | null {
+    if (this.session && Date.now() >= this.expiresAt) {
+      return null;
+    }
     return this.session;
   }
 
-  async ensureSandbox(): Promise<E2BSandboxSession> {
+  private async isAlive(): Promise<boolean> {
+    if (!this.handle || !this.session) return false;
+    if (Date.now() >= this.expiresAt - 60_000) return false;
+    if (typeof this.handle.isRunning === "function") {
+      try {
+        return await this.handle.isRunning();
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async ensureSandbox(forceNew = false): Promise<E2BSandboxSession> {
     if (!this.apiKey) {
       throw new Error("E2B_API_KEY is not configured.");
     }
-    if (this.handle && this.session) {
+    if (!forceNew && (await this.isAlive()) && this.session) {
+      if (this.handle?.setTimeout) {
+        await this.handle.setTimeout(SANDBOX_TTL_MS).catch(() => {});
+        this.expiresAt = Date.now() + SANDBOX_TTL_MS;
+      }
       return this.session;
     }
+    await this.close();
     const mod = (await import("@e2b/desktop")) as unknown as {
       Sandbox: {
         create: (opts: {
@@ -60,12 +86,13 @@ export class E2BSandboxManager {
     const sandbox = await mod.Sandbox.create({
       apiKey: this.apiKey,
       resolution: [1280, 720],
-      timeoutMs: 10 * 60 * 1000,
+      timeoutMs: SANDBOX_TTL_MS,
       network: { allowPublicTraffic: true },
     });
     await sandbox.stream.start();
     const streamUrl = sandbox.stream.getUrl();
     this.handle = sandbox;
+    this.expiresAt = Date.now() + SANDBOX_TTL_MS;
     this.session = {
       sandbox_id: sandbox.sandboxId,
       stream_url: streamUrl,
@@ -76,12 +103,17 @@ export class E2BSandboxManager {
   }
 
   async openUrl(url: string): Promise<E2BSandboxSession> {
-    const sess = await this.ensureSandbox();
-    if (!this.handle) {
-      throw new Error("E2B sandbox handle unavailable.");
+    let sess = await this.ensureSandbox();
+    try {
+      if (!this.handle) throw new Error("E2B sandbox handle unavailable.");
+      await this.handle.open(url);
+      return sess;
+    } catch {
+      sess = await this.ensureSandbox(true);
+      if (!this.handle) throw new Error("E2B sandbox handle unavailable.");
+      await this.handle.open(url);
+      return sess;
     }
-    await this.handle.open(url);
-    return sess;
   }
 
   async openUrlAndCapture(url: string): Promise<{

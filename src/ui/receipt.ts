@@ -10,6 +10,12 @@ function esc(str: string): string {
     .replace(/"/g, "&quot;");
 }
 
+function maskEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!local || !domain) return "masked";
+  return `${local.slice(0, 1)}***@${domain}`;
+}
+
 export function renderReceiptPage(
   proposal: PurchaseProposal,
   vaultSummary: VaultCardSummary,
@@ -24,9 +30,7 @@ export function renderReceiptPage(
       : proposal.payment_mode === "stripe_live"
         ? "Stripe Checkout"
         : "Sandbox Demo Checkout";
-  const addressLine = [
-    vaultSummary.shipping.street,
-    vaultSummary.shipping.postal_code,
+  const regionLine = [
     vaultSummary.shipping.city,
     vaultSummary.shipping.country,
   ]
@@ -89,8 +93,8 @@ export function renderReceiptPage(
         <div class="rc-row"><span class="rc-k">Approved By</span><span class="rc-v">${esc(proposal.approved_by ?? "human")}</span></div>
         <div class="rc-row"><span class="rc-k">Channel</span><span class="rc-v">${esc(proposal.channel)}</span></div>
         <div class="rc-row"><span class="rc-k">Timestamp</span><span class="rc-v">${esc(paidAt)}</span></div>
-        <div class="rc-row"><span class="rc-k">Buyer Email</span><span class="rc-v">${esc(vaultSummary.buyer_email)}</span></div>
-        ${addressLine ? `<div class="rc-row"><span class="rc-k">Shipping</span><span class="rc-v">${esc(addressLine)}</span></div>` : ""}
+        <div class="rc-row"><span class="rc-k">Buyer</span><span class="rc-v">${esc(maskEmail(vaultSummary.buyer_email))}</span></div>
+        ${regionLine ? `<div class="rc-row"><span class="rc-k">Region</span><span class="rc-v">${esc(regionLine)}</span></div>` : ""}
         ${proposal.sponsored && proposal.disclosure ? `<div class="rc-row"><span class="rc-k">Disclosure</span><span class="rc-v">${esc(proposal.disclosure)}</span></div>` : ""}
       </div>
 

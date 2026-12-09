@@ -926,8 +926,8 @@ export function renderWorkspaceHtml(): string {
           ? '<button type="button" onclick="setVmDisplayMode(\\'e2b\\')" style="position:absolute;top:10px;right:10px;background:#141210;color:#FFFFFF;border:1px solid #3D3833;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer">Switch to Live E2B VM</button>'
           : '';
         vmViewport.innerHTML = '<img src="' + state.frame_data_url + '" alt="Live Agent Browser VM" />' + e2bBtn;
-      } else if (state.e2b_stream_url) {
-        mountE2bIframe(state.e2b_stream_url);
+      } else {
+        renderPlaywrightEmptyState();
       }
 
       if (state.steps && state.steps.length) {
@@ -1010,7 +1010,7 @@ export function renderWorkspaceHtml(): string {
         const meta = item.status + ' · via ' + item.channel + (item.approved_by === 'autonomous_policy' ? ' · YOLO' : '');
         const footer = item.status === 'pending_approval'
           ? '<div style="display:flex;gap:6px;margin-top:7px"><button class="oi-btn oi-btn-orange oi-btn-sm" style="padding:5px 10px;font-size:11px" onclick="approveNow(\\'' + item.id + '\\', \\'' + item.approval_token + '\\')">Approve €' + item.price_eur.toFixed(2) + '</button><button class="oi-btn oi-btn-paper oi-btn-sm" style="padding:5px 10px;font-size:11px" onclick="rejectNow(\\'' + item.id + '\\')">Decline</button></div>'
-          : '<div class="mono-label" style="margin-top:6px;color:var(--mint-ink)">' + (item.receipt_id ? 'Receipt: ' + item.receipt_id : item.status) + '</div>';
+          : '<div class="mono-label" style="margin-top:6px;display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--mint-ink)"><span>' + (item.receipt_id ? 'Receipt: ' + item.receipt_id : item.status) + '</span>' + (item.receipt_id ? '<a href="/receipt/' + encodeURIComponent(item.id) + '" target="_blank" rel="noopener" style="color:var(--orange-ink);text-decoration:underline;font-weight:600">View receipt</a>' : '') + '</div>';
         return '<div class="prop-item ' + item.status + '">' +
           '<div style="display:flex;justify-content:space-between;gap:8px"><strong>' + item.title + '</strong><strong>€' + item.price_eur.toFixed(2) + '</strong></div>' +
           '<div class="mono-label" style="font-size:9.5px;margin-top:3px">' + meta + '</div>' +
@@ -1141,7 +1141,7 @@ export function renderWorkspaceHtml(): string {
         syncApprovalPanels(data.proposal);
         addBubble('agent', 'Paused before payment for <strong>' + data.proposal.title + '</strong> (€' + data.proposal.price_eur.toFixed(2) + '). Hold or click Approve to unlock card •••• 4242.');
       } else {
-        addBubble('agent', '<strong style="color:var(--mint-ink)">YOLO order confirmed.</strong> Receipt: <code>' + data.proposal.receipt_id + '</code>');
+        addBubble('agent', '<strong style="color:var(--mint-ink)">YOLO order confirmed.</strong> Receipt: <code>' + data.proposal.receipt_id + '</code> · <a href="/receipt/' + encodeURIComponent(data.proposal.id) + '" target="_blank" rel="noopener" style="color:var(--orange-ink);text-decoration:underline;font-weight:600">View receipt</a>');
       }
       await refreshSidebar();
     };
@@ -1160,7 +1160,7 @@ export function renderWorkspaceHtml(): string {
       }
       pausedProposal = null;
       syncApprovalPanels(null);
-      addBubble('agent', '<strong style="color:var(--mint-ink)">Signed receipt issued:</strong> <code>' + data.proposal.receipt_id + '</code>');
+      addBubble('agent', '<strong style="color:var(--mint-ink)">Signed receipt issued:</strong> <code>' + data.proposal.receipt_id + '</code> · <a href="/receipt/' + encodeURIComponent(data.proposal.id) + '" target="_blank" rel="noopener" style="color:var(--orange-ink);text-decoration:underline;font-weight:600">View receipt</a>');
       await refreshSidebar();
     };
 
@@ -1310,6 +1310,16 @@ export function renderWorkspaceHtml(): string {
       }
     };
 
+    function renderPlaywrightEmptyState() {
+      vmViewport.innerHTML =
+        '<div class="vm-empty">' +
+          '<div id="empty-vm-avatar" style="margin-bottom:14px">' + renderAvatarSvg(avatar, currentMood, 58) + '</div>' +
+          '<h2>Fast Browser Ready</h2>' +
+          '<p>Click <strong>Buy €1.00 Espresso Pass</strong> or ask Pip to browse any store. Pip navigates live, fills shipping info, and pauses before card entry.</p>' +
+          '<button type="button" class="oi-btn oi-btn-orange" onclick="triggerOneEuroDemo()">Run €1.00 live demo</button>' +
+        '</div>';
+    }
+
     window.setVmDisplayMode = async (mode) => {
       vmDisplayMode = mode;
       document.getElementById('mode-playwright').classList.toggle('active', mode === 'playwright');
@@ -1321,10 +1331,6 @@ export function renderWorkspaceHtml(): string {
       syncTakeControlBtn();
 
       if (mode === 'e2b') {
-        if (e2bStreamUrl) {
-          mountE2bIframe(e2bStreamUrl);
-          return;
-        }
         vmViewport.innerHTML = '<div class="vm-empty"><h2>Booting isolated E2B Linux Desktop...</h2><p>Starting a real cloud VM with live VNC video stream (~4s). Your Fast Browser fallback remains one click away.</p></div>';
         try {
           const res = await fetch('/api/vm/e2b/start', { method: 'POST' });
@@ -1341,8 +1347,11 @@ export function renderWorkspaceHtml(): string {
           addBubble('agent', 'E2B Desktop unavailable (' + (err.message || err) + '). Staying on Fast Browser fallback.');
           setVmDisplayMode('playwright');
         }
-      } else if (lastVmState) {
+      } else if (lastVmState && lastVmState.frame_data_url) {
         renderVmState(lastVmState);
+      } else {
+        vmUrl.textContent = window.location.origin + '/store/espresso-pass';
+        renderPlaywrightEmptyState();
       }
     };
 

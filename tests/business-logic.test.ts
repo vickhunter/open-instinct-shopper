@@ -428,6 +428,7 @@ describe("BL-5 & BL-6: Offline Fallback & Multi-Channel Parity (Web, Slack, Tele
     expect(receiptHtml).toContain("CONFIRMED RECEIPT");
     expect(receiptHtml).toContain("•••• 9876");
     expect(receiptHtml).toContain("Treviso");
+    expect(receiptHtml).not.toContain("Via Roma 10");
     expect(receiptHtml).not.toContain("4111111111119876");
     expect(receiptHtml).not.toContain("s3cret-pass");
   });
