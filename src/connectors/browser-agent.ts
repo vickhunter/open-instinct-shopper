@@ -49,6 +49,8 @@ interface ActiveBrowserHandle {
       url: () => string;
       fill: (sel: string, val: string, opts?: Record<string, unknown>) => Promise<void>;
       $: (sel: string) => Promise<unknown>;
+      selectOption: (sel: string, val: unknown, opts?: Record<string, unknown>) => Promise<unknown>;
+      evaluate: (fn: string) => Promise<unknown>;
     }>;
   };
 }
@@ -99,7 +101,7 @@ export class BrowserAgentManager {
             .slice(0, 40)
             .map(el => ({
               tag: el.tagName.toLowerCase(),
-              text: (el.innerText || el.value || el.getAttribute('aria-label') || '').trim().slice(0, 70),
+              text: (el.innerText || (/password|hidden/.test(el.type || '') || /cc-|card|cvc/i.test((el.autocomplete || '') + (el.name || '')) ? '' : el.value) || el.getAttribute('aria-label') || '').trim().slice(0, 70),
               type: el.getAttribute('type') || undefined,
               placeholder: el.getAttribute('placeholder') || el.getAttribute('name') || undefined,
               href: el.getAttribute('href') ? el.getAttribute('href').slice(0, 120) : undefined
@@ -197,7 +199,8 @@ export class BrowserAgentManager {
         }
         if (!el) return false;
         el.focus();
-        el.value = payload.text;
+        const d1 = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+        if (d1 && d1.set) d1.set.call(el, payload.text); else el.value = payload.text;
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
         return true;
@@ -249,7 +252,8 @@ export class BrowserAgentManager {
           const rule = rules.find(x => x.match.test(hay));
           if (rule && !el.value) {
             el.focus();
-            el.value = rule.val;
+            const d2 = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+            if (d2 && d2.set) d2.set.call(el, rule.val); else el.value = rule.val;
             el.dispatchEvent(new Event('input', { bubbles: true }));
             el.dispatchEvent(new Event('change', { bubbles: true }));
             done.push(rule.label);
@@ -272,6 +276,46 @@ export class BrowserAgentManager {
       }
     );
     return { filled_fields: filled, snapshot: snap };
+  }
+
+  async interactiveLogin(
+    resolveLogin: (url: string) => { email: string; password: string } | undefined
+  ): Promise<InteractivePageSnapshot & { logged_in_as?: string }> {
+    const handle = await this.ensureInteractiveHandle();
+    const login = resolveLogin(handle.page.url());
+    if (!login) {
+      throw new Error(`No saved login in the Vault for ${handle.page.url()}. Ask the user to add one in the Vault.`);
+    }
+    const ok = await handle.page.evaluate(
+      `((l) => {
+        const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+        const set = (el, v) => {
+          const proto = Object.getPrototypeOf(el);
+          const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+          if (desc && desc.set) desc.set.call(el, v); else el.value = v;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        const email = Array.from(document.querySelectorAll('input[type="email"], input[name*="email" i], input[autocomplete="username"]')).find(vis);
+        const pw = Array.from(document.querySelectorAll('input[type="password"]')).find(vis);
+        if (!email || !pw) return false;
+        set(email, l.email);
+        set(pw, l.password);
+        const form = pw.closest('form');
+        const btn = (form || document).querySelector('button[type="submit"], input[type="submit"]');
+        if (btn) btn.click(); else if (form) form.requestSubmit();
+        return true;
+      })(${JSON.stringify(login)})`
+    );
+    if (!ok) throw new Error(`No email/password form on ${handle.page.url()}. Navigate to the site's login page first.`);
+    await handle.page.waitForTimeout(4000);
+    const frame = await this.snap(handle.page);
+    const snap = await this.extractSnapshot(handle.page);
+    this.emit(
+      { status: "navigating", current_url: snap.url, page_title: snap.title, frame_data_url: frame },
+      { action: "LOGIN", detail: `Signed in as ${login.email} with the vaulted login (password never shown to the LLM)` }
+    );
+    return { ...snap, logged_in_as: login.email };
   }
 
   async pauseInteractiveForApproval(proposal: PurchaseProposal): Promise<BrowserRunState> {
@@ -534,6 +578,9 @@ export class BrowserAgentManager {
     );
 
     try {
+      if (!handle && this.interactiveHandle) {
+        handle = this.interactiveHandle;
+      }
       if (!handle) {
         handle = await this.launchChromium();
         await handle.page.goto(fallbackTargetUrl, {
@@ -574,38 +621,18 @@ export class BrowserAgentManager {
           { action: "CONFIRMED", detail: `Transaction complete: ${orderCode}` }
         );
       } else {
-        // Generic external checkout autofill (Stripe Checkout iframes OR standard HTML payment inputs)
-        for (const f of handle.page.frames()) {
-          const fu = f.url();
-          if (/stripe|checkout|pay/i.test(fu) || f === handle.page.frames()[0]) {
-            await f.fill('input[name*="card" i], input[autocomplete="cc-number"], input[placeholder*="1234"]', credentials.card_number).catch(() => {});
-            await f.fill('input[name*="exp" i], input[autocomplete="cc-exp"], input[placeholder*="MM"]', credentials.expiry).catch(() => {});
-            await f.fill('input[name*="cvc" i], input[name*="cvv" i], input[autocomplete="cc-csc"]', credentials.cvc).catch(() => {});
-          }
-        }
-        await handle.page.waitForTimeout(500);
-        await handle.page.evaluate(
-          `(() => {
-            const btns = Array.from(document.querySelectorAll('button, input[type="submit"]'));
-            const pay = btns.find(b => /pay|complete order|place order|subscribe|buy now/i.test((b.innerText || b.value || '').trim()));
-            if (pay) pay.click();
-          })()`
-        ).catch(() => {});
-        await handle.page.waitForTimeout(1800);
-        const doneFrame = await this.snap(handle.page);
-        this.emit(
-          { status: "completed", frame_data_url: doneFrame },
-          { action: "CONFIRMED", detail: "Vault unlocked card & submitted checkout on merchant site." }
-        );
+        orderCode = await this.fillAndSubmitExternalPayment(handle, credentials, proposal);
       }
 
       await handle.browser.close().catch(() => {});
       this.activeHandles.delete(proposal.id);
+      if (handle === this.interactiveHandle) this.interactiveHandle = null;
       return { order_code: orderCode, state: this.getState() };
     } catch (err) {
       if (handle) {
         await handle.browser.close().catch(() => {});
         this.activeHandles.delete(proposal.id);
+        if (handle === this.interactiveHandle) this.interactiveHandle = null;
       }
       this.emit(
         {
@@ -616,6 +643,95 @@ export class BrowserAgentManager {
       );
       return { state: this.getState() };
     }
+  }
+
+  /**
+   * Generic merchant checkout (hosted Stripe Checkout / Elements iframes or plain HTML forms).
+   * Only reached after BL-1 approval or an in-cap YOLO policy decision.
+   * Returns an order reference only when the merchant page confirms success.
+   */
+  private async fillAndSubmitExternalPayment(
+    handle: ActiveBrowserHandle,
+    credentials: VaultCredentials,
+    proposal: PurchaseProposal
+  ): Promise<string> {
+    const page = handle.page;
+    const startUrl = page.url();
+    let filledCard = false;
+    let submitted = false;
+
+    for (const f of page.frames()) {
+      const hasCard = await f.$('input[autocomplete="cc-number"], input[name="cardnumber"], input[name="number"], input[name="cardNumber"]');
+      if (!hasCard) continue;
+      const tryFill = async (sel: string, val: string) => f.fill(sel, val, { timeout: 4000 }).then(() => true).catch(() => false);
+      filledCard =
+        (await tryFill('input[autocomplete="cc-number"], input[name="cardnumber"], input[name="number"], input[name="cardNumber"]', credentials.card_number)) || filledCard;
+      await tryFill('input[autocomplete="cc-exp"], input[name="exp-date"], input[name="expiry"], input[name="cardExpiry"]', credentials.expiry);
+      await tryFill('input[autocomplete="cc-csc"], input[name="cvc"], input[name="cardCvc"]', credentials.cvc);
+      await tryFill('input[autocomplete="cc-name"], input[name="billingName"], input[name="name"]', credentials.holder_name);
+      await f.selectOption('select[autocomplete*="country"], select[name="country"], select[name="billingCountry"]', { label: credentials.shipping.country }, { timeout: 3000 }).catch(() => {});
+      await tryFill('input[autocomplete*="postal-code"], input[name="postalCode"], input[name="billingPostalCode"]', credentials.shipping.postal_code);
+      // Untick "save my info with Link" so no phone number is demanded.
+      await f.evaluate(`(() => { const c = document.querySelector('input[name="linkOptIn"], input[name="enableStripePass"]'); if (c && c.checked) c.click(); })()`).catch(() => {});
+    }
+
+    if (!filledCard) {
+      throw new Error(`No card form found on ${startUrl}. Pip needs to reach the merchant's payment page before approval.`);
+    }
+
+    await page.waitForTimeout(800);
+    this.emit(
+      { frame_data_url: await this.snap(page) },
+      { action: "SUBMIT_PAY", detail: `Vault card •••• ${credentials.card_number.slice(-4)} entered. Submitting ${proposal.merchant} checkout...` }
+    );
+
+    for (const f of page.frames()) {
+      if (submitted) break;
+      submitted = await f
+        .evaluate(`(() => {
+          const btns = Array.from(document.querySelectorAll('button[type="submit"], button, input[type="submit"]'));
+          const pay = btns.find(b => b.getBoundingClientRect().width > 0 && /^(pay|subscribe|complete order|place order|buy now|start trial)/i.test((b.innerText || b.value || '').trim()));
+          if (pay) { pay.click(); return true; }
+          return false;
+        })()`)
+        .then((x) => Boolean(x))
+        .catch(() => false);
+    }
+    if (!submitted) throw new Error("Could not find the merchant's Pay / Subscribe button.");
+
+    for (let i = 0; i < 30; i++) {
+      await page.waitForTimeout(1000);
+      const url = page.url();
+      if (url !== startUrl && !/checkout\.stripe\.com\/.*\/pay\//.test(url)) break;
+      const body = (await page.evaluate(`(document.body && document.body.innerText) || ''`).catch(() => "")) as string;
+      if (/thank you|payment successful|order confirmed|subscription (is )?active/i.test(body)) break;
+    }
+
+    const finalUrl = page.url();
+    const finalBody = (await page.evaluate(`(document.body && document.body.innerText) || ''`).catch(() => "")) as string;
+    const confirmed =
+      (finalUrl !== startUrl && !/checkout\.stripe\.com/.test(finalUrl) && !/cancel/i.test(finalUrl)) ||
+      /thank you|payment successful|order confirmed|subscription (is )?active/i.test(finalBody);
+    const doneFrame = await this.snap(page);
+
+    if (!confirmed) {
+      const hint = finalBody.match(/(declined|incomplete|invalid|required|failed)[^.\n]{0,80}/i)?.[0];
+      throw new Error(`Merchant did not confirm payment${hint ? `: ${hint}` : ""}. Still on ${finalUrl}.`);
+    }
+
+    const host = (() => {
+      try {
+        return new URL(finalUrl).hostname;
+      } catch {
+        return proposal.merchant;
+      }
+    })();
+    const orderCode = `ORDER ${host.toUpperCase()} ${Date.now().toString(36).toUpperCase()}`;
+    this.emit(
+      { status: "completed", order_code: orderCode, current_url: finalUrl, frame_data_url: doneFrame },
+      { action: "CONFIRMED", detail: `${proposal.merchant} confirmed payment → ${finalUrl}` }
+    );
+    return orderCode;
   }
 
   /** Escape hatch: immediately close any open browser handles and seal the run. */

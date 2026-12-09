@@ -408,5 +408,15 @@ describe("BL-5 & BL-6: Offline Fallback & Multi-Channel Parity (Web, Slack, Tele
     const tgJson = (await tgApprove.json()) as { action?: string; proposal?: { status: string } };
     expect(tgJson.action).toBe("approved");
     expect(tgJson.proposal?.status).toBe("completed");
+
+    const loginRes = await app.request("/api/vault/logins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ domain: "https://www.vibesales.tech/login", email: "pip@example.com", password: "s3cret-pass" }),
+    });
+    expect(loginRes.status).toBe(200);
+    const loginText = await loginRes.text();
+    expect(loginText).not.toContain("s3cret-pass");
+    expect(JSON.parse(loginText).site_logins).toEqual([{ domain: "vibesales.tech", email: "pip@example.com" }]);
   });
 });

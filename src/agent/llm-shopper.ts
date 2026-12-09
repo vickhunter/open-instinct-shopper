@@ -35,6 +35,7 @@ export interface AgentToolContext {
   browserClick?: (target: string) => Promise<InteractivePageSnapshot>;
   browserType?: (target: string, text: string, pressEnter?: boolean) => Promise<InteractivePageSnapshot>;
   browserFillShipping?: () => Promise<{ filled_fields: string[]; snapshot: InteractivePageSnapshot }>;
+  browserLogin?: () => Promise<InteractivePageSnapshot & { logged_in_as?: string }>;
   requestExternalCheckoutApproval?: (input: {
     title: string;
     merchant: string;
@@ -60,6 +61,8 @@ Follow these strict rules (BL-1 through BL-6):
      * browser_click(target) -> clicks buttons/links by visible text or CSS selector
      * browser_type(target, text, press_enter) -> types into search bars or forms
      * browser_fill_shipping() -> fills the user's vaulted shipping address & contact details (never touches card fields)
+     * browser_login() -> on a site's login page, signs in with the account saved in the Vault for that domain (you never see the password). If a site asks you to sign in or sign up, go to its /login page and call this.
+     * Call request_checkout_approval ONLY once the browser is on the actual payment page (card form visible, e.g. checkout.stripe.com), using the exact total shown there.
      * request_checkout_approval(title, merchant, price_eur) -> pauses right before card entry (BL-1) or auto-completes if YOLO mode is armed and within cap.
    - CATALOG / QUICK DEMO: When the user asks for coffee/gifts/Espresso Pass without naming an external site, call search_products FIRST, then propose_purchase(product_id, launch_browser_vm: true) when they want to buy. NEVER invent URLs like h-farm.com.
 2. TRUTHFUL STATUS REPORTING (CRITICAL — NEVER HALLUCINATE):
@@ -122,6 +125,15 @@ const OPENAI_TOOLS = [
       name: "browser_fill_shipping",
       description:
         "Auto-fill the user's vaulted name, email, phone, and shipping address into the current checkout page (card remains sealed).",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "browser_login",
+      description:
+        "On the current site's login page, sign in with the merchant account saved in the user's Vault for this domain. The password is filled server-side and never returned.",
       parameters: { type: "object", properties: {} },
     },
   },
@@ -288,6 +300,18 @@ async function executeTool(
           : "Checked page for shipping fields",
       });
       return JSON.stringify(res);
+    } catch (err) {
+      return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  if (name === "browser_login") {
+    if (!ctx.browserLogin) return JSON.stringify({ error: "Vault login unavailable." });
+    try {
+      const snap = await ctx.browserLogin();
+      state.lastUrl = snap.url;
+      state.tool_calls.push({ name, summary: `Signed in as ${snap.logged_in_as}` });
+      return JSON.stringify(snap);
     } catch (err) {
       return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
     }

@@ -15,6 +15,21 @@ export interface VaultCardSummary {
   locked: boolean;
   buyer_email: string;
   shipping: ShippingAddress;
+  site_logins: Array<{ domain: string; email: string }>;
+}
+
+export interface SiteLogin {
+  email: string;
+  password: string;
+}
+
+export function normalizeDomain(input: string): string {
+  const raw = input.trim().toLowerCase();
+  try {
+    return new URL(/^https?:\/\//.test(raw) ? raw : `https://${raw}`).hostname.replace(/^www\./, "");
+  } catch {
+    return raw.replace(/^www\./, "");
+  }
 }
 
 export interface VaultCredentials {
@@ -34,6 +49,7 @@ export interface VaultCredentials {
  */
 export class CardVault {
   private creds: VaultCredentials;
+  private siteLogins = new Map<string, SiteLogin>();
   private mode: "sandbox_vault" | "stripe_live" | "stripe_test" | "live_disposable_card";
 
   constructor(options?: {
@@ -75,7 +91,24 @@ export class CardVault {
       locked: true,
       buyer_email: this.creds.buyer_email,
       shipping: { ...this.creds.shipping },
+      site_logins: [...this.siteLogins.entries()].map(([domain, l]) => ({ domain, email: l.email })),
     };
+  }
+
+  /** Stores a merchant account login. The password never leaves the server-side browser runner. */
+  setSiteLogin(domain: string, email: string, password: string): VaultCardSummary {
+    const d = normalizeDomain(domain);
+    if (!d || !email.trim() || !password) throw new Error("domain, email and password are required");
+    this.siteLogins.set(d, { email: email.trim(), password });
+    return this.getSummary();
+  }
+
+  getSiteLoginFor(urlOrHost: string): SiteLogin | undefined {
+    const host = normalizeDomain(urlOrHost);
+    for (const [d, login] of this.siteLogins) {
+      if (host === d || host.endsWith(`.${d}`)) return { ...login };
+    }
+    return undefined;
   }
 
   getShippingProfile(): { holder_name: string; buyer_email: string; shipping: ShippingAddress } {

@@ -81,7 +81,7 @@ export interface PurchaseProposal {
   decided_at?: string;
   approved_by?: string;
   fallback_reason?: string;
-  payment_mode?: "stripe_live" | "stripe_test" | "sandbox_demo";
+  payment_mode?: "stripe_live" | "stripe_test" | "sandbox_demo" | "merchant_checkout";
   checkout_url?: string;
   receipt_id?: string;
 }
@@ -120,7 +120,8 @@ export class DomainError extends Error {
       | "INVALID_TOKEN"
       | "NOT_FOUND"
       | "DISCLOSURE_REQUIRED"
-      | "INVALID_INPUT",
+      | "INVALID_INPUT"
+      | "CHECKOUT_FAILED",
     message: string,
     public readonly statusCode: number = 422,
     public readonly details?: Record<string, unknown>

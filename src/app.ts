@@ -114,6 +114,24 @@ export function createApp(config: AppConfig) {
       }
     }
 
+    // External merchant checkout: only report success when the merchant page confirmed it.
+    if (vmEnabled && proposal.product_id.startsWith("ext_")) {
+      const creds = vault.unlockForApprovedCheckout();
+      const vmDone = await browserAgent.completeApprovedCheckout({
+        proposal,
+        credentials: creds,
+        fallbackTargetUrl: proposal.product_url,
+      });
+      if (!vmDone.order_code) {
+        throw new DomainError(
+          "CHECKOUT_FAILED",
+          vmDone.state.error ?? "Merchant checkout was not confirmed.",
+          502
+        );
+      }
+      return { ...baseResult, payment_mode: "merchant_checkout", receipt_id: vmDone.order_code };
+    }
+
     return baseResult;
   };
 
@@ -248,6 +266,15 @@ export function createApp(config: AppConfig) {
     };
     return c.json(vault.updateCard(body));
   });
+  // Merchant account logins (human-only; passwords stay server-side, summary shows domain + email)
+  app.post("/api/vault/logins", async (c) => {
+    const body = (await c.req.json()) as { domain?: string; email?: string; password?: string };
+    try {
+      return c.json(vault.setSiteLogin(body.domain ?? "", body.email ?? "", body.password ?? ""));
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400);
+    }
+  });
 
   // Live Playwright Browser-VM state, SSE stream & manual browse trigger
   app.get("/api/vm/state", (c) => c.json(browserAgent.getState()));
@@ -367,6 +394,9 @@ export function createApp(config: AppConfig) {
         : undefined,
       browserFillShipping: vmEnabled
         ? () => browserAgent.interactiveFillShipping(vault.getShippingProfile())
+        : undefined,
+      browserLogin: vmEnabled
+        ? () => browserAgent.interactiveLogin((url) => vault.getSiteLoginFor(url))
         : undefined,
       requestExternalCheckoutApproval: async ({ title, merchant, price_eur, url }) => {
         const proposal = await proposals.submitPurchase(

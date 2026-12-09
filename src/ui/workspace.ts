@@ -641,6 +641,12 @@ export function renderWorkspaceHtml(): string {
             <input id="vf-phone" placeholder="Phone" value="+39 0422 789611" />
           </div>
           <button class="oi-btn oi-btn-orange oi-btn-sm" style="width:100%;margin-top:4px" type="submit">Save Card &amp; Address to Vault</button>
+          <div class="mono-label" style="color:#B4ACA2;margin:10px 0 6px">Merchant Login (password stays server-side)</div>
+          <input id="vl-domain" placeholder="Site (e.g. vibesales.tech)" />
+          <input id="vl-email" placeholder="Account email" />
+          <input id="vl-pass" type="password" placeholder="Account password" autocomplete="new-password" />
+          <button class="oi-btn oi-btn-sm" style="width:100%;margin-top:4px" type="button" onclick="saveSiteLogin()">Save Merchant Login</button>
+          <div id="vl-list" class="mono-label" style="color:#B4ACA2;margin-top:6px"></div>
         </form>
       </div>
 
@@ -984,6 +990,23 @@ export function renderWorkspaceHtml(): string {
       await refreshSidebar();
       addBubble('agent', 'Updated Vault card &amp; shipping address (card remains sealed until approval).');
     });
+
+    window.saveSiteLogin = async () => {
+      const res = await fetch('/api/vault/logins', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          domain: document.getElementById('vl-domain').value,
+          email: document.getElementById('vl-email').value,
+          password: document.getElementById('vl-pass').value
+        })
+      });
+      const data = await res.json();
+      document.getElementById('vl-pass').value = '';
+      if (!res.ok) { addBubble('agent', 'Could not save login: ' + (data.error || res.status)); return; }
+      document.getElementById('vl-list').textContent = (data.site_logins || []).map(l => l.domain + ' · ' + l.email).join('  |  ');
+      addBubble('agent', 'Saved merchant login to the Vault. Pip can now sign in there without seeing the password.');
+    };
 
     window.stopAgentRun = async () => {
       await fetch('/api/vm/stop', { method: 'POST' });

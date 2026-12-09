@@ -22,7 +22,7 @@ export interface CreateProposalInput {
 }
 
 export interface PaymentExecutorResult {
-  payment_mode: "stripe_live" | "stripe_test" | "sandbox_demo";
+  payment_mode: "stripe_live" | "stripe_test" | "sandbox_demo" | "merchant_checkout";
   checkout_url?: string;
   receipt_id: string;
 }
