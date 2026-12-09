@@ -360,6 +360,28 @@ export function createApp(config: AppConfig) {
     return c.json(sess);
   });
 
+  app.post("/api/vm/e2b/open", async (c) => {
+    if (!e2bSandbox.isConfigured()) {
+      return c.json({ error: "E2B_API_KEY is not configured." }, 400);
+    }
+    const body = (await c.req.json()) as { url?: string };
+    const raw = (body.url ?? "https://vibesales.tech").trim();
+    const target = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    const sess = await e2bSandbox.openUrl(target);
+    browserAgent.pushExternalState(
+      {
+        sandbox_provider: "e2b_desktop",
+        e2b_sandbox_id: sess.sandbox_id,
+        e2b_stream_url: sess.stream_url,
+        status: "navigating",
+        current_url: target,
+        page_title: `E2B Desktop (${sess.sandbox_id})`,
+      },
+      { action: "E2B_OPEN", detail: `Opened ${target} live inside E2B Desktop VM ${sess.sandbox_id}` }
+    );
+    return c.json({ ...sess, url: target });
+  });
+
   app.post("/api/vm/browse", async (c) => {
     const body = (await c.req.json()) as { url?: string };
     const state = await browseWithBestSandbox(body.url ?? "https://www.allbirds.com");

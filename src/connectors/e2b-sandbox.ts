@@ -73,6 +73,15 @@ export class E2BSandboxManager {
     return this.session;
   }
 
+  async openUrl(url: string): Promise<E2BSandboxSession> {
+    const sess = await this.ensureSandbox();
+    if (!this.handle) {
+      throw new Error("E2B sandbox handle unavailable.");
+    }
+    await this.handle.open(url);
+    return sess;
+  }
+
   async openUrlAndCapture(url: string): Promise<{
     sandbox_id: string;
     stream_url: string;

@@ -266,6 +266,70 @@ export function renderWorkspaceHtml(): string {
       justify-content: center;
     }
     .vm-viewport img { width: 100%; height: auto; display: block; }
+    .vm-mode-switch {
+      display: inline-flex;
+      background: var(--paper-2);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .vm-mode-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .vm-mode-btn.active {
+      background: var(--ink);
+      color: #FFFFFF;
+    }
+    .e2b-nav-bar {
+      display: none;
+      background: #1B1917;
+      border-bottom: 1px solid #2D2A26;
+      padding: 8px 12px;
+      gap: 8px;
+      align-items: center;
+    }
+    .e2b-nav-bar.show { display: flex; }
+    .e2b-nav-bar input {
+      flex: 1;
+      background: #262320;
+      border: 1px solid #3A3530;
+      color: #F4EFE6;
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11.5px;
+    }
+    .e2b-stage { position: relative; width: 100%; height: 520px; background: #0E0D0C; }
+    .e2b-stage iframe { width: 100%; height: 100%; border: 0; display: block; }
+    .e2b-shield {
+      position: absolute;
+      inset: 0;
+      background: transparent;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 12px;
+    }
+    .e2b-shield.hidden { display: none; }
+    .e2b-shield-pill {
+      background: rgba(20, 18, 16, 0.85);
+      color: #F4EFE6;
+      border: 1px solid #3D3833;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10.5px;
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
     .vm-empty {
       text-align: center;
       padding: 40px 24px;
@@ -533,8 +597,12 @@ export function renderWorkspaceHtml(): string {
           <span>Live shopping run</span>
           <span class="mono-label" id="run-meta">RUN LIVE · ISOLATED SANDBOX</span>
         </h1>
-        <div style="display:flex;gap:8px;align-items:center">
-          <a href="/store/espresso-pass" target="_blank" rel="noopener" class="oi-btn oi-btn-paper oi-btn-sm">Take control</a>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <div class="vm-mode-switch" role="tablist" aria-label="VM display mode">
+            <button type="button" class="vm-mode-btn active" id="mode-playwright" onclick="setVmDisplayMode('playwright')">Fast Browser</button>
+            <button type="button" class="vm-mode-btn" id="mode-e2b" onclick="setVmDisplayMode('e2b')">Live Cloud VM (E2B)</button>
+          </div>
+          <button type="button" id="take-control-btn" class="oi-btn oi-btn-paper oi-btn-sm" onclick="toggleTakeControl()">Take control</button>
           <button type="button" class="oi-btn oi-btn-danger oi-btn-sm" onclick="stopAgentRun()">Stop agent</button>
         </div>
       </div>
@@ -544,6 +612,11 @@ export function renderWorkspaceHtml(): string {
           <div class="vm-dots"><span></span><span></span><span></span></div>
           <div class="vm-url" id="vm-url">about:blank · isolated chromium vm</div>
           <span class="vm-status-pill" id="vm-status">IDLE</span>
+        </div>
+        <div class="e2b-nav-bar" id="e2b-nav-bar">
+          <input id="e2b-url-input" value="https://vibesales.tech" placeholder="https://..." onkeydown="if(event.key==='Enter')openUrlInE2b()" />
+          <button type="button" class="oi-btn oi-btn-orange oi-btn-sm" onclick="openUrlInE2b()">Open in VM</button>
+          <a id="e2b-popout-link" href="#" target="_blank" rel="noopener" class="oi-btn oi-btn-paper oi-btn-sm" style="display:none">Pop out</a>
         </div>
         <div class="vm-viewport" id="vm-viewport">
           <div class="vm-empty">
@@ -732,6 +805,9 @@ export function renderWorkspaceHtml(): string {
     let pausedProposal = null;
     let lastVmState = null;
     let chatBusy = false;
+    let vmDisplayMode = 'playwright';
+    let e2bStreamUrl = null;
+    let e2bInteractive = false;
 
     const chatFeed = document.getElementById('chat-feed');
     const vmViewport = document.getElementById('vm-viewport');
@@ -827,8 +903,14 @@ export function renderWorkspaceHtml(): string {
         : 'browsing';
       syncWorkspaceAvatar();
 
+      if (state.e2b_stream_url) {
+        e2bStreamUrl = state.e2b_stream_url;
+        const pop = document.getElementById('e2b-popout-link');
+        if (pop) { pop.href = e2bStreamUrl; pop.style.display = 'inline-flex'; }
+      }
+
       if (state.current_url && state.current_url !== 'about:blank') {
-        vmUrl.textContent = state.current_url;
+        vmUrl.textContent = state.current_url.replace(/^http:\/\/127\.0\.0\.1:\d+/, window.location.origin);
       }
       vmStatus.textContent = state.status.toUpperCase().replace(/_/g, ' ');
       vmStatus.className = 'vm-status-pill ' + (
@@ -837,13 +919,15 @@ export function renderWorkspaceHtml(): string {
         state.status === 'idle' ? '' : 'running'
       );
 
-      if (state.frame_data_url) {
+      if (vmDisplayMode === 'e2b' && e2bStreamUrl) {
+        mountE2bIframe(e2bStreamUrl);
+      } else if (state.frame_data_url) {
         const e2bBtn = state.e2b_stream_url
-          ? '<a href="' + state.e2b_stream_url + '" target="_blank" rel="noopener" style="position:absolute;top:10px;right:10px;background:#141210;color:#FFFFFF;border:1px solid #3D3833;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;text-decoration:none">Open Live E2B VNC</a>'
+          ? '<button type="button" onclick="setVmDisplayMode(\\'e2b\\')" style="position:absolute;top:10px;right:10px;background:#141210;color:#FFFFFF;border:1px solid #3D3833;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer">Switch to Live E2B VM</button>'
           : '';
         vmViewport.innerHTML = '<img src="' + state.frame_data_url + '" alt="Live Agent Browser VM" />' + e2bBtn;
       } else if (state.e2b_stream_url) {
-        vmViewport.innerHTML = '<iframe src="' + state.e2b_stream_url + '" style="width:100%;height:420px;border:0" title="Live E2B Desktop Sandbox"></iframe>';
+        mountE2bIframe(state.e2b_stream_url);
       }
 
       if (state.steps && state.steps.length) {
@@ -1017,6 +1101,12 @@ export function renderWorkspaceHtml(): string {
 
     window.inspectUrlInVm = async (url) => {
       addBubble('agent', 'Opening <code>' + url + '</code> in the isolated sandbox...');
+      if (vmDisplayMode === 'e2b') {
+        const inp = document.getElementById('e2b-url-input');
+        if (inp) inp.value = url;
+        await openUrlInE2b();
+        return;
+      }
       await fetch('/api/vm/browse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1178,7 +1268,108 @@ export function renderWorkspaceHtml(): string {
       }
     }
 
-    window.triggerOneEuroDemo = () => handleChatCommand('Buy me the €1.00 H-FARM Espresso Pass');
+    function mountE2bIframe(url) {
+      const existing = document.getElementById('e2b-live-iframe');
+      if (existing && existing.getAttribute('data-url') === url) {
+        const shield = document.getElementById('e2b-shield');
+        if (shield) shield.classList.toggle('hidden', e2bInteractive);
+        return;
+      }
+      vmViewport.innerHTML =
+        '<div class="e2b-stage">' +
+          '<iframe id="e2b-live-iframe" data-url="' + url + '" src="' + url + '" allow="clipboard-read; clipboard-write" title="Live E2B Cloud Desktop VM"></iframe>' +
+          '<div id="e2b-shield" class="e2b-shield ' + (e2bInteractive ? 'hidden' : '') + '" onclick="toggleTakeControl()">' +
+            '<span class="e2b-shield-pill">LIVE E2B LINUX VM · Click or press "Take control" to interact</span>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function syncTakeControlBtn() {
+      const btn = document.getElementById('take-control-btn');
+      if (!btn) return;
+      if (vmDisplayMode === 'e2b') {
+        btn.textContent = e2bInteractive ? 'Release control' : 'Take control';
+        btn.className = 'oi-btn oi-btn-sm ' + (e2bInteractive ? 'oi-btn-orange' : 'oi-btn-paper');
+      } else {
+        btn.textContent = 'Take control';
+        btn.className = 'oi-btn oi-btn-paper oi-btn-sm';
+      }
+      const shield = document.getElementById('e2b-shield');
+      if (shield) shield.classList.toggle('hidden', e2bInteractive);
+    }
+
+    window.toggleTakeControl = () => {
+      if (vmDisplayMode === 'e2b') {
+        e2bInteractive = !e2bInteractive;
+        syncTakeControlBtn();
+        addBubble('agent', e2bInteractive
+          ? '<strong>You have live mouse &amp; keyboard control</strong> inside the E2B Desktop VM.'
+          : 'Control returned to watch mode.');
+      } else {
+        window.open('/store/espresso-pass', '_blank', 'noopener');
+      }
+    };
+
+    window.setVmDisplayMode = async (mode) => {
+      vmDisplayMode = mode;
+      document.getElementById('mode-playwright').classList.toggle('active', mode === 'playwright');
+      document.getElementById('mode-e2b').classList.toggle('active', mode === 'e2b');
+      document.getElementById('e2b-nav-bar').classList.toggle('show', mode === 'e2b');
+      document.getElementById('run-meta').textContent = mode === 'e2b'
+        ? 'LIVE E2B CLOUD DESKTOP · REAL VNC STREAM'
+        : 'RUN LIVE · FAST PLAYWRIGHT FALLBACK';
+      syncTakeControlBtn();
+
+      if (mode === 'e2b') {
+        if (e2bStreamUrl) {
+          mountE2bIframe(e2bStreamUrl);
+          return;
+        }
+        vmViewport.innerHTML = '<div class="vm-empty"><h2>Booting isolated E2B Linux Desktop...</h2><p>Starting a real cloud VM with live VNC video stream (~4s). Your Fast Browser fallback remains one click away.</p></div>';
+        try {
+          const res = await fetch('/api/vm/e2b/start', { method: 'POST' });
+          const data = await res.json();
+          if (!res.ok || !data.stream_url) {
+            throw new Error(data.error || 'E2B sandbox unavailable');
+          }
+          e2bStreamUrl = data.stream_url;
+          const pop = document.getElementById('e2b-popout-link');
+          if (pop) { pop.href = e2bStreamUrl; pop.style.display = 'inline-flex'; }
+          vmUrl.textContent = 'e2b://' + data.sandbox_id + ' · live cloud desktop';
+          mountE2bIframe(e2bStreamUrl);
+        } catch (err) {
+          addBubble('agent', 'E2B Desktop unavailable (' + (err.message || err) + '). Staying on Fast Browser fallback.');
+          setVmDisplayMode('playwright');
+        }
+      } else if (lastVmState) {
+        renderVmState(lastVmState);
+      }
+    };
+
+    window.openUrlInE2b = async () => {
+      const inp = document.getElementById('e2b-url-input');
+      const url = (inp && inp.value.trim()) || 'https://vibesales.tech';
+      try {
+        const res = await fetch('/api/vm/e2b/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url }),
+        });
+        const data = await res.json();
+        if (data.stream_url) {
+          e2bStreamUrl = data.stream_url;
+          mountE2bIframe(e2bStreamUrl);
+          vmUrl.textContent = data.url || url;
+        }
+      } catch {
+        addBubble('agent', 'Could not open URL in E2B VM.');
+      }
+    };
+
+    window.triggerOneEuroDemo = () => {
+      if (vmDisplayMode === 'e2b') setVmDisplayMode('playwright');
+      return handleChatCommand('Buy me the €1.00 H-FARM Espresso Pass');
+    };
 
     document.getElementById('chat-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1206,7 +1397,9 @@ export function renderWorkspaceHtml(): string {
     addBubble('agent', '<strong>' + (avatar.name || 'Pip') + '</strong> is standing by. Browser computer is isolated and card vault is sealed until you approve.');
     refreshSidebar().then(() => {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('autostart') === 'espresso') {
+      if (params.get('vm') === 'e2b') {
+        setVmDisplayMode('e2b');
+      } else if (params.get('autostart') === 'espresso') {
         triggerOneEuroDemo();
       }
     });
