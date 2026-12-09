@@ -16,3 +16,4 @@
 - **EXT-1**: Connect a Cloudflare KV or D1 database to persist proposals across worker restarts.
 - **EXT-2**: Add a travel connector (flights/hotels) using the same `BL-1`..`BL-6` rules.
 - **EXT-3**: Wire a scheduled Devin Automation to check price drops on a wishlist and ping Slack/Telegram.
+- **EXT-4**: Add a live `it.camelcamelcamel.com` Amazon.it historical price connector so the shopper checks 90-day / all-time lows before recommending or proposing any Amazon purchase.

@@ -7,6 +7,15 @@ export type ProductSource =
 
 export type Channel = "web" | "slack" | "telegram" | "mcp";
 
+export interface PriceHistorySignal {
+  avg_90d_eur: number;
+  lowest_eur: number;
+  delta_pct: number;
+  verdict: "good_deal" | "fair" | "overpriced";
+  tracker_url: string;
+  source_label: string;
+}
+
 export interface RawProduct {
   id: string;
   title: string;
@@ -22,6 +31,7 @@ export interface RawProduct {
   sponsored: boolean;
   disclosure?: string;
   tracked_url?: string;
+  price_history?: PriceHistorySignal;
 }
 
 export interface RankedProduct extends RawProduct {

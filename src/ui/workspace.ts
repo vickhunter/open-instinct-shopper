@@ -1,206 +1,348 @@
+import { renderAvatarClientScript } from "./avatar.js";
+
 export function renderWorkspaceHtml(): string {
-  return `<!doctype html>
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Workspace — Open Instinct Shopper</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Workspace · Open Instinct</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --bg: #F6F5F2;
+      --bg: #FAF9F6;
       --surface: #FFFFFF;
-      --ink: #121212;
-      --muted: #5C5B57;
-      --border: #E5E3DD;
-      --accent: #317CFF;
-      --accent-soft: #EBF2FF;
-      --dark: #111317;
-      --dark-panel: #181C24;
-      --green: #0E8A55;
-      --red: #C83232;
-      --amber: #A66000;
+      --ink: #141413;
+      --muted: #57534E;
+      --border: #E6E2DA;
+      --blue: #2563EB;
+      --green: #149E63;
+      --amber: #A16207;
+      --red: #C82333;
+      --chrome: #101216;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: 'Inter', -apple-system, sans-serif;
       background: var(--bg);
       color: var(--ink);
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       height: 100vh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
     }
-    /* Top Bar */
+    a { color: inherit; text-decoration: none; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+    /* Top bar */
     .topbar {
       height: 56px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
-      padding: 0 20px;
+      padding: 0 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
       flex-shrink: 0;
+      gap: 12px;
     }
     .brand {
-      display: flex; align-items: center; gap: 10px;
-      font-weight: 700; font-size: 15px; text-decoration: none; color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.02em;
     }
-    .brand-mark {
-      width: 24px; height: 24px; border-radius: 6px;
-      background: var(--dark); color: #fff;
-      display: grid; place-items: center;
-      font-family: 'IBM Plex Mono', monospace; font-size: 11px;
+    .brand-squircle {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
-    .status-pills { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status-pills {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
     .pill {
-      font-family: 'IBM Plex Mono', monospace; font-size: 11px;
-      padding: 4px 10px; border-radius: 999px;
-      background: var(--bg); border: 1px solid var(--border); color: var(--muted);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
     }
-    .pill.live { background: #EAF8F1; border-color: #B4E6CE; color: var(--green); }
+    .pill.live {
+      background: #E9F7F0;
+      border-color: #B4E6CE;
+      color: #0E7A4B;
+    }
 
-    /* 3-Pane Workspace */
+    /* 3-pane workspace */
     .workspace {
       flex: 1;
       display: grid;
-      grid-template-columns: 380px 1fr 330px;
+      grid-template-columns: 376px 1fr 316px;
       min-height: 0;
     }
-    @media (max-width: 1120px) {
-      body { height: auto; overflow: auto; }
-      .workspace { grid-template-columns: 1fr; }
-    }
-    .pane-left, .pane-right {
+
+    /* Left: Agent persona + Chat & Channels */
+    .pane-left {
       background: var(--surface);
+      border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
       min-height: 0;
     }
-    .pane-left { border-right: 1px solid var(--border); }
-    .pane-right { border-left: 1px solid var(--border); overflow-y: auto; padding: 16px; }
+    .agent-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #FCFBF8;
+    }
+    .agent-id {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .agent-avatar-box {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .agent-name {
+      font-size: 14.5px;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .agent-mood {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .avatar-drawer {
+      display: none;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #F4F1EA;
+    }
+    .avatar-drawer.open { display: block; }
+    .drawer-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+    .swatch.active { border-color: var(--ink); }
+    .mini-chip {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mini-chip.active {
+      background: var(--ink);
+      color: #FFFFFF;
+      border-color: var(--ink);
+    }
 
-    /* Left Pane: Chat */
     .channel-tabs {
       display: flex;
       border-bottom: 1px solid var(--border);
-      padding: 8px 12px;
-      gap: 6px;
-      background: #FAF9F6;
+      padding: 8px 12px 0;
+      gap: 4px;
     }
     .tab {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 11px;
-      padding: 6px 10px;
-      border-radius: 6px;
-      border: 1px solid transparent;
-      background: transparent;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      font-weight: 600;
       color: var(--muted);
+      border: none;
+      background: transparent;
+      border-bottom: 2px solid transparent;
       cursor: pointer;
+      font-family: inherit;
     }
     .tab.active {
-      background: var(--surface);
-      border-color: var(--border);
       color: var(--ink);
-      font-weight: 500;
+      border-bottom-color: var(--ink);
     }
     .chat-feed {
       flex: 1;
       overflow-y: auto;
-      padding: 16px;
+      padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
+    }
+    .msg-row {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+    .msg-row.user { justify-content: flex-end; }
+    .msg-avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
     }
     .bubble {
       padding: 11px 13px;
-      border-radius: 11px;
-      font-size: 13.5px;
-      line-height: 1.48;
-      max-width: 96%;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      max-width: 92%;
     }
     .bubble.user {
-      align-self: flex-end;
-      background: var(--dark);
-      color: #fff;
-      border-bottom-right-radius: 3px;
+      background: var(--ink);
+      color: #FFFFFF;
+      border-bottom-right-radius: 4px;
     }
     .bubble.agent {
-      align-self: flex-start;
       background: var(--bg);
       border: 1px solid var(--border);
-      border-bottom-left-radius: 3px;
+      border-bottom-left-radius: 4px;
+      flex: 1;
     }
     .prod-card {
-      margin-top: 10px;
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 12px;
+      border-radius: 10px;
+      padding: 11px;
+      margin-top: 8px;
     }
     .prod-card.sponsored {
-      border-color: #F0CFA0;
-      background: #FFFBF4;
+      border-color: #E8C77C;
+      background: #FFFDF6;
     }
     .prod-head {
-      display: flex; justify-content: space-between; gap: 8px; align-items: flex-start;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: baseline;
     }
-    .prod-title { font-weight: 600; font-size: 13.5px; }
-    .prod-price { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 14px; white-space: nowrap; }
+    .prod-title { font-weight: 700; font-size: 13px; }
+    .prod-price { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 13px; }
     .prod-meta {
-      display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0;
-      font-family: 'IBM Plex Mono', monospace; font-size: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin: 6px 0 8px;
     }
     .tag {
-      padding: 2px 7px; border-radius: 4px; background: #EFECE6; color: var(--muted);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: #EFECE6;
+      color: #44403C;
     }
-    .tag.score { background: var(--accent-soft); color: var(--accent); }
-    .tag.sponsored { background: #FFF2DC; color: var(--amber); }
-    .prod-actions {
-      display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px;
-    }
+    .tag.score { background: #EBF2FF; color: #1D4ED8; }
+    .tag.sponsored { background: #FEF3C7; color: #92400E; }
+    .tag.deal { background: #E9F7F0; color: #0E7A4B; }
+    .tag.fair { background: #F1EFEA; color: #44403C; }
+    .tag.overpriced { background: #FEE2E2; color: #B91C1C; }
+
+    .prod-actions { display: flex; flex-wrap: wrap; gap: 6px; }
     .btn {
-      font-family: 'Inter', sans-serif;
-      font-size: 12px; font-weight: 600;
-      padding: 7px 11px; border-radius: 7px;
-      border: 1px solid transparent; cursor: pointer;
+      padding: 7px 11px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-dark { background: var(--dark); color: #fff; }
-    .btn-ghost { background: var(--bg); color: var(--ink); border-color: var(--border); }
-    .btn-danger { background: #FDF0F0; color: var(--red); border-color: #F1C2C2; }
+    .btn-primary { background: var(--blue); color: #FFFFFF; }
+    .btn-primary:hover { background: #1D4ED8; }
+    .btn-dark { background: var(--ink); color: #FFFFFF; }
+    .btn-ghost { background: var(--surface); border-color: var(--border); color: var(--ink); }
+    .btn-ghost:hover { border-color: #B8B2A6; }
+    .btn-danger { background: #FEE2E2; color: var(--red); border-color: #FECACA; }
 
     .quick-prompts {
       padding: 8px 12px;
       border-top: 1px solid var(--border);
-      display: flex; gap: 6px; flex-wrap: wrap;
-      background: #FAF9F6;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: #FCFBF8;
     }
     .qchip {
-      font-size: 11.5px; padding: 5px 9px; border-radius: 999px;
-      background: var(--surface); border: 1px solid var(--border);
-      color: var(--ink); cursor: pointer;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
     }
-    .qchip:hover { border-color: var(--accent); color: var(--accent); }
+    .qchip:hover { border-color: var(--ink); }
     .chat-input {
-      padding: 12px;
+      padding: 10px 12px;
       border-top: 1px solid var(--border);
-      display: flex; gap: 8px;
+      display: flex;
+      gap: 8px;
+      background: var(--surface);
     }
     .chat-input input {
-      flex: 1; padding: 10px 12px; border-radius: 8px;
-      border: 1px solid var(--border); font-family: inherit; font-size: 13.5px;
+      flex: 1;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
       background: var(--bg);
     }
 
-    /* Center Pane: Live Agent Computer (Playwright VM) */
+    /* Center: Live Agent Computer (Real Playwright Chromium VM) */
     .pane-center {
-      background: var(--dark);
-      color: #E7EAF0;
+      background: var(--chrome);
+      color: #F4F5F7;
       display: flex;
       flex-direction: column;
       min-height: 0;
@@ -208,57 +350,61 @@ export function renderWorkspaceHtml(): string {
       gap: 12px;
     }
     .vm-chrome {
-      background: var(--dark-panel);
-      border: 1px solid rgba(255,255,255,0.09);
+      flex: 1;
+      background: #141821;
+      border: 1px solid #262C3B;
       border-radius: 12px;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
-      flex: 1;
       min-height: 0;
-      overflow: hidden;
     }
     .vm-toolbar {
-      display: flex; align-items: center; gap: 10px;
-      padding: 10px 14px;
-      border-bottom: 1px solid rgba(255,255,255,0.08);
-      background: #14171E;
+      height: 40px;
+      padding: 0 12px;
+      background: #181D27;
+      border-bottom: 1px solid #262C3B;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
     }
     .vm-dots { display: flex; gap: 6px; }
-    .vm-dots span { width: 10px; height: 10px; border-radius: 50%; background: #2D323E; }
+    .vm-dots span { width: 9px; height: 9px; border-radius: 50%; background: #333B4D; }
     .vm-url-bar {
       flex: 1;
+      background: #0F1219;
+      border: 1px solid #262C3B;
+      border-radius: 6px;
+      padding: 4px 10px;
       font-family: 'IBM Plex Mono', monospace;
       font-size: 11.5px;
-      color: #A7B0C2;
-      background: #0D1016;
-      border: 1px solid rgba(255,255,255,0.07);
-      border-radius: 6px;
-      padding: 6px 10px;
+      color: #B4BECE;
+      white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .vm-status {
       font-family: 'IBM Plex Mono', monospace;
       font-size: 10.5px;
-      padding: 4px 9px;
-      border-radius: 999px;
-      background: rgba(255,255,255,0.08);
-      color: #B4BDD0;
-      white-space: nowrap;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #232A38;
+      color: #B8C2D4;
     }
-    .vm-status.running { background: rgba(49,124,255,0.22); color: #8FB8FF; }
-    .vm-status.paused { background: rgba(245,158,11,0.22); color: #FCD34D; }
-    .vm-status.done { background: rgba(14,138,85,0.25); color: #6EE7B7; }
+    .vm-status.running { background: #1B335C; color: #93C5FD; }
+    .vm-status.paused { background: #4A3408; color: #FCD34D; }
+    .vm-status.done { background: #113C2A; color: #6EE7B7; }
+
     .vm-viewport {
       flex: 1;
       position: relative;
-      background: #0C0E13;
       display: flex;
       align-items: center;
       justify-content: center;
+      background: #0B0D12;
       overflow: hidden;
-      min-height: 300px;
+      min-height: 0;
     }
     .vm-viewport img {
       width: 100%;
@@ -268,72 +414,102 @@ export function renderWorkspaceHtml(): string {
     }
     .vm-empty {
       text-align: center;
-      max-width: 380px;
+      max-width: 410px;
       padding: 24px;
-      color: #8B95A8;
     }
-    .vm-empty h3 { color: #fff; margin: 0 0 8px; font-size: 17px; }
-    .vm-empty p { margin: 0 0 16px; font-size: 13px; line-height: 1.55; }
+    .vm-empty-avatar {
+      margin: 0 auto 14px;
+      width: 72px;
+      height: 72px;
+      border-radius: 20px;
+      background: #1A202D;
+      border: 1px solid #2A3244;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .vm-empty h3 { margin: 0 0 8px; font-size: 17px; color: #FFFFFF; }
+    .vm-empty p { margin: 0 0 18px; font-size: 13px; color: #9BA5B8; line-height: 1.55; }
+
     .vm-approval-bar {
       display: none;
+      padding: 12px 16px;
+      background: #1A2336;
+      border-top: 1px solid #35528A;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 12px 16px;
-      background: #1F293D;
-      border-top: 1px solid #317CFF;
     }
     .vm-approval-bar.show { display: flex; }
+
     .vm-log {
-      height: 126px;
-      background: #0D1016;
-      border: 1px solid rgba(255,255,255,0.08);
+      height: 136px;
+      background: #0E1118;
+      border: 1px solid #222836;
       border-radius: 10px;
-      padding: 10px 14px;
+      padding: 10px 12px;
       overflow-y: auto;
       font-family: 'IBM Plex Mono', monospace;
       font-size: 11.5px;
-      color: #9AA4B8;
+      color: #A9B4C7;
+      flex-shrink: 0;
     }
-    .log-line { margin-bottom: 5px; }
-    .log-act { color: #7AAEFF; font-weight: 500; }
+    .log-line { margin-bottom: 5px; line-height: 1.45; }
+    .log-act { color: #7DAEFF; font-weight: 600; }
 
-    /* Right Pane: Vault & Approvals */
+    /* Right: Card Vault & Approvals */
+    .pane-right {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 16px;
+      overflow-y: auto;
+    }
     .sec-title {
       font-family: 'IBM Plex Mono', monospace;
-      font-size: 10.5px;
-      letter-spacing: 0.08em;
+      font-size: 11px;
       text-transform: uppercase;
+      letter-spacing: 0.05em;
       color: var(--muted);
       margin: 0 0 10px;
     }
     .card-visual {
-      background: linear-gradient(135deg, #191D26 0%, #0D1016 100%);
-      color: #fff;
-      border-radius: 12px;
-      padding: 18px;
+      background: #14171F;
+      color: #FFFFFF;
+      border-radius: 14px;
+      padding: 16px;
       margin-bottom: 14px;
-      box-shadow: 0 10px 24px rgba(17,19,23,0.16);
+      border: 1px solid #262C3B;
     }
     .card-top {
-      display: flex; justify-content: space-between; align-items: center;
-      font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; color: #9BA3B4;
-    }
-    .card-pan {
+      display: flex;
+      justify-content: space-between;
       font-family: 'IBM Plex Mono', monospace;
-      font-size: 16px; letter-spacing: 0.12em;
+      font-size: 10.5px;
+      color: #9DA7BA;
+    }
+    .card-num {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 16px;
+      letter-spacing: 0.08em;
       margin: 18px 0 14px;
     }
     .card-bot {
-      display: flex; justify-content: space-between;
-      font-size: 11px; color: #B4BCCB;
+      display: flex;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: #D0D6E2;
     }
     .vault-stats {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 16px;
     }
     .vstat {
-      background: var(--bg); border: 1px solid var(--border);
-      border-radius: 8px; padding: 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
     }
     .vstat-l { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--muted); }
     .vstat-v { font-size: 18px; font-weight: 700; margin-top: 3px; }
@@ -345,7 +521,7 @@ export function renderWorkspaceHtml(): string {
       background: var(--bg);
       font-size: 12.5px;
     }
-    .prop-box.completed { background: #F1FBF6; border-color: #B4E6CE; }
+    .prop-box.completed { background: #E9F7F0; border-color: #B4E6CE; }
     .vault-form {
       display: none;
       background: var(--bg);
@@ -356,15 +532,26 @@ export function renderWorkspaceHtml(): string {
     }
     .vault-form.open { display: block; }
     .vault-form input {
-      width: 100%; padding: 7px 9px; margin: 4px 0 8px;
-      border: 1px solid var(--border); border-radius: 6px; font-size: 12.5px;
+      width: 100%;
+      padding: 7px 9px;
+      margin: 4px 0 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 12.5px;
+    }
+
+    @media (max-width: 1080px) {
+      body { height: auto; overflow: auto; }
+      .workspace { grid-template-columns: 1fr; }
+      .pane-center { min-height: 520px; }
+      .status-pills { display: none; }
     }
   </style>
 </head>
 <body>
   <div class="topbar">
     <a href="/" class="brand">
-      <span class="brand-mark">OI</span>
+      <span class="brand-squircle" id="top-avatar"></span>
       <span>Open Instinct</span>
     </a>
     <div class="status-pills" id="top-pills">
@@ -372,29 +559,41 @@ export function renderWorkspaceHtml(): string {
       <span class="pill">Loading connectors...</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center">
-      <a href="/store/espresso-pass" target="_blank" class="btn btn-ghost">€1.00 Storefront ↗</a>
-      <a href="/" class="btn btn-ghost">Landing</a>
+      <a href="/store/espresso-pass" target="_blank" rel="noopener" class="btn btn-ghost">€1.00 Store</a>
+      <a href="/" class="btn btn-ghost">Home</a>
     </div>
   </div>
 
   <div class="workspace">
-    <!-- LEFT: Chat & Channels -->
+    <!-- LEFT: Shopper Persona + Chat & Channels -->
     <section class="pane-left">
+      <div class="agent-header">
+        <div class="agent-id">
+          <div class="agent-avatar-box" id="header-avatar"></div>
+          <div>
+            <div class="agent-name" id="header-name">Pip</div>
+            <div class="agent-mood" id="header-mood">Ready to shop</div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost" onclick="toggleAvatarDrawer()">Customize</button>
+      </div>
+
+      <div class="avatar-drawer" id="avatar-drawer">
+        <div class="drawer-row" id="ws-swatches"></div>
+        <div class="drawer-row" id="ws-shapes"></div>
+        <div class="drawer-row" id="ws-accs"></div>
+      </div>
+
       <div class="channel-tabs">
         <button class="tab active" data-ch="web">Web Chat</button>
         <button class="tab" data-ch="slack">Slack #shopping</button>
         <button class="tab" data-ch="telegram">Telegram Bot</button>
       </div>
-      <div class="chat-feed" id="chat-feed">
-        <div class="bubble agent">
-          <strong>Open Instinct Agent</strong> ready.<br/>
-          Ask me to find a product or buy the <strong>€1.00 H-FARM Espresso Pass</strong> — you'll watch me drive the real browser VM and pause for your approval before unlocking your card.
-        </div>
-      </div>
+      <div class="chat-feed" id="chat-feed"></div>
       <div class="quick-prompts">
-        <button class="qchip" data-cmd="Buy me the €1.00 H-FARM Espresso Pass">⚡ Buy €1.00 Espresso Pass</button>
-        <button class="qchip" data-cmd="Find specialty coffee under €25">☕ Coffee ≤ €25</button>
-        <button class="qchip" data-cmd="Browse Allbirds live">👟 Browse Allbirds VM</button>
+        <button class="qchip" data-cmd="Buy me the €1.00 H-FARM Espresso Pass">Buy €1.00 Espresso Pass</button>
+        <button class="qchip" data-cmd="Find specialty coffee under €25">Coffee ≤ €25</button>
+        <button class="qchip" data-cmd="Browse Allbirds live">Browse Allbirds VM</button>
       </div>
       <form class="chat-input" id="chat-form">
         <input id="chat-text" type="text" placeholder="Message your personal shopper..." autocomplete="off" />
@@ -407,21 +606,22 @@ export function renderWorkspaceHtml(): string {
       <div class="vm-chrome">
         <div class="vm-toolbar">
           <div class="vm-dots"><span></span><span></span><span></span></div>
-          <div class="vm-url-bar" id="vm-url">about:blank — Isolated Chromium VM</div>
+          <div class="vm-url-bar" id="vm-url">about:blank · Isolated Chromium VM</div>
           <div class="vm-status" id="vm-status">IDLE</div>
         </div>
         <div class="vm-viewport" id="vm-viewport">
           <div class="vm-empty">
+            <div class="vm-empty-avatar" id="empty-vm-avatar"></div>
             <h3>Isolated Agent Browser VM</h3>
             <p>
               Click <strong>"Buy €1.00 Espresso Pass"</strong> on the left to watch Playwright Chromium open the storefront, fill checkout, and pause for your Vault approval in real time.
             </p>
-            <button class="btn btn-primary" onclick="triggerOneEuroDemo()">▶ Run €1.00 Live Browser Checkout</button>
+            <button class="btn btn-primary" onclick="triggerOneEuroDemo()">Run €1.00 Live Browser Checkout</button>
           </div>
         </div>
         <div class="vm-approval-bar" id="vm-approval-bar">
           <div>
-            <div style="font-size:13px;font-weight:600;color:#fff" id="vm-approval-title">Awaiting Human Approval</div>
+            <div style="font-size:13px;font-weight:600;color:#FFFFFF" id="vm-approval-title">Awaiting Human Approval</div>
             <div style="font-size:11.5px;color:#A8B6CE" id="vm-approval-sub">Unlock card •••• 4242 to complete payment in the live browser</div>
           </div>
           <div style="display:flex;gap:8px">
@@ -436,7 +636,7 @@ export function renderWorkspaceHtml(): string {
       </div>
     </section>
 
-    <!-- RIGHT: Encrypted Card Vault & Approvals -->
+    <!-- RIGHT: Card Vault & Approvals -->
     <aside class="pane-right">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <div class="sec-title" style="margin:0">Card Vault (BL-1 · BL-2)</div>
@@ -448,7 +648,7 @@ export function renderWorkspaceHtml(): string {
           <span id="vault-mode">SANDBOX VAULT</span>
           <span id="vault-brand">VISA</span>
         </div>
-        <div class="card-pan" id="vault-pan">•••• •••• •••• 4242</div>
+        <div class="card-num" id="vault-pan">•••• •••• •••• 4242</div>
         <div class="card-bot">
           <span id="vault-holder">VICTOR MOTRICALA</span>
           <span id="vault-exp">09/28</span>
@@ -456,15 +656,15 @@ export function renderWorkspaceHtml(): string {
       </div>
 
       <form class="vault-form" id="vault-form">
-        <div class="sec-title">Store Prepaid / Test Card in Vault</div>
-        <input id="vf-name" placeholder="Cardholder name" value="Victor Motricala" />
-        <input id="vf-email" placeholder="Receipt email" value="victor@hfarm-meetup.dev" />
-        <input id="vf-num" placeholder="Card number" value="4242 4242 4242 4242" />
+        <div style="font-size:11.5px;font-weight:700;margin-bottom:6px">Update Vaulted Card (Sandbox Test Data)</div>
+        <input id="vf-name" placeholder="Cardholder Name" value="Victor Motricala" />
+        <input id="vf-email" placeholder="Buyer Email" value="victor@hfarm-meetup.dev" />
+        <input id="vf-num" placeholder="Card Number (e.g. 4242...)" value="4242 4242 4242 4242" />
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
           <input id="vf-exp" placeholder="MM/YY" value="09/28" />
           <input id="vf-cvc" placeholder="CVC" value="424" />
         </div>
-        <button class="btn btn-dark" type="submit" style="width:100%">Save to Vault</button>
+        <button class="btn btn-dark" style="width:100%" type="submit">Save to Vault</button>
       </form>
 
       <div class="vault-stats">
@@ -480,15 +680,24 @@ export function renderWorkspaceHtml(): string {
 
       <div class="sec-title">Approvals &amp; Order Receipts</div>
       <div id="approvals-list">
-        <p style="font-size:12px;color:var(--muted)">No proposals yet.</p>
+        <p style="font-size:12px;color:var(--muted)">No proposals yet. Ask your shopper to buy the €1.00 Espresso Pass.</p>
       </div>
     </aside>
   </div>
 
   <script>
+    ${renderAvatarClientScript()}
+
+    const WS_COLORS = ['#FF5C2B', '#F5C518', '#149E63', '#E83E79', '#2563EB', '#7C4DFF'];
+    const WS_SHAPES = ['tote', 'scallop', 'squircle', 'cloud'];
+    const WS_ACCS = ['tag', 'espresso', 'bag', 'beret', 'none'];
+
+    let avatar = loadAvatarConfig();
+    let currentMood = 'idle';
     let activeChannel = 'web';
     let pausedProposal = null;
     let lastVmState = null;
+
     const chatFeed = document.getElementById('chat-feed');
     const vmViewport = document.getElementById('vm-viewport');
     const vmUrl = document.getElementById('vm-url');
@@ -496,18 +705,69 @@ export function renderWorkspaceHtml(): string {
     const vmLog = document.getElementById('vm-log');
     const vmApprovalBar = document.getElementById('vm-approval-bar');
 
+    function moodLabel(m) {
+      if (m === 'browsing') return 'Driving Chromium VM';
+      if (m === 'awaiting_approval') return 'Waiting for your approval';
+      if (m === 'completed') return 'Order confirmed';
+      return 'Ready to shop';
+    }
+
+    function syncWorkspaceAvatar() {
+      saveAvatarConfig(avatar);
+      document.getElementById('top-avatar').innerHTML = renderShopperSvg(avatar, { size: 22, mood: currentMood });
+      document.getElementById('header-avatar').innerHTML = renderShopperSvg(avatar, { size: 36, mood: currentMood });
+      document.getElementById('header-name').textContent = avatar.name || 'Pip';
+      document.getElementById('header-mood').textContent = moodLabel(currentMood);
+      const emptyAv = document.getElementById('empty-vm-avatar');
+      if (emptyAv) emptyAv.innerHTML = renderShopperSvg(avatar, { size: 54, mood: currentMood });
+
+      document.getElementById('ws-swatches').innerHTML = WS_COLORS.map(hex =>
+        '<button type="button" class="swatch ' + (avatar.color === hex ? 'active' : '') + '" style="background:' + hex + '" onclick="setWsAv(\\'color\\',\\'' + hex + '\\')"></button>'
+      ).join('');
+      document.getElementById('ws-shapes').innerHTML = WS_SHAPES.map(s =>
+        '<button type="button" class="mini-chip ' + (avatar.shape === s ? 'active' : '') + '" onclick="setWsAv(\\'shape\\',\\'' + s + '\\')">' + s + '</button>'
+      ).join('');
+      document.getElementById('ws-accs').innerHTML = WS_ACCS.map(a =>
+        '<button type="button" class="mini-chip ' + (avatar.accessory === a ? 'active' : '') + '" onclick="setWsAv(\\'accessory\\',\\'' + a + '\\')">' + a + '</button>'
+      ).join('');
+    }
+
+    window.toggleAvatarDrawer = () => {
+      document.getElementById('avatar-drawer').classList.toggle('open');
+    };
+
+    window.setWsAv = (k, v) => {
+      avatar[k] = v;
+      syncWorkspaceAvatar();
+    };
+
     function addBubble(kind, html) {
-      const div = document.createElement('div');
-      div.className = 'bubble ' + kind;
-      div.innerHTML = html;
-      chatFeed.appendChild(div);
+      const row = document.createElement('div');
+      row.className = 'msg-row ' + kind;
+      if (kind === 'agent') {
+        row.innerHTML =
+          '<div class="msg-avatar">' + renderShopperSvg(avatar, { size: 22, mood: currentMood }) + '</div>' +
+          '<div class="bubble agent">' + html + '</div>';
+      } else {
+        row.innerHTML = '<div class="bubble user">' + html + '</div>';
+      }
+      chatFeed.appendChild(row);
       chatFeed.scrollTop = chatFeed.scrollHeight;
-      return div;
+      return row;
     }
 
     function renderVmState(state) {
       if (!state) return;
       lastVmState = state;
+      currentMood = state.status === 'awaiting_approval'
+        ? 'awaiting_approval'
+        : state.status === 'completed'
+        ? 'completed'
+        : state.status === 'idle'
+        ? 'idle'
+        : 'browsing';
+      syncWorkspaceAvatar();
+
       if (state.current_url && state.current_url !== 'about:blank') {
         vmUrl.textContent = state.current_url;
       }
@@ -535,7 +795,6 @@ export function renderWorkspaceHtml(): string {
       }
     }
 
-    // Subscribe to real-time SSE frames from Playwright Chromium VM
     const sse = new EventSource('/api/vm/stream');
     sse.onmessage = (ev) => {
       try { renderVmState(JSON.parse(ev.data)); } catch {}
@@ -607,7 +866,7 @@ export function renderWorkspaceHtml(): string {
       });
       document.getElementById('vault-form').classList.remove('open');
       await refreshSidebar();
-      addBubble('agent', 'Updated encrypted Card Vault credentials.');
+      addBubble('agent', 'Updated sandbox Card Vault credentials.');
     });
 
     window.inspectUrlInVm = async (url) => {
@@ -672,9 +931,9 @@ export function renderWorkspaceHtml(): string {
         addBubble('agent', '<strong style="color:var(--red)">Approval failed:</strong> ' + data.error);
       } else {
         addBubble('agent',
-          '<strong style="color:var(--green)">✓ Payment Completed!</strong><br/>' +
+          '<strong style="color:var(--green)">Payment Completed.</strong><br/>' +
           'Receipt: <code>' + data.proposal.receipt_id + '</code> (' + data.proposal.payment_mode + ')' +
-          (data.proposal.checkout_url ? '<br/><a href="' + data.proposal.checkout_url + '" target="_blank">Open Stripe Checkout →</a>' : '')
+          (data.proposal.checkout_url ? '<br/><a href="' + data.proposal.checkout_url + '" target="_blank" rel="noopener">Open Stripe Checkout</a>' : '')
         );
       }
       await refreshSidebar();
@@ -719,7 +978,6 @@ export function renderWorkspaceHtml(): string {
         return;
       }
 
-      // If user explicitly asked to buy the €1 espresso pass, auto-launch the live VM checkout!
       if ((lower.includes('buy') || lower.includes('compra')) && lower.includes('espresso')) {
         const pass = data.results.find(r => r.id === 'hfarm-espresso-pass-01') || data.results[0];
         addBubble('agent', 'Found <strong>' + pass.title + ' (€' + pass.price_eur.toFixed(2) + ')</strong>. Launching isolated Chromium VM to prepare checkout...');
@@ -730,23 +988,32 @@ export function renderWorkspaceHtml(): string {
       const cardsHtml = data.results.slice(0, 3).map(item => {
         const enc = encodeURIComponent(JSON.stringify(item));
         const href = item.tracked_url || item.product_url;
+        const ph = item.price_history;
+        const phTag = ph
+          ? '<span class="tag ' + (ph.verdict === 'good_deal' ? 'deal' : ph.verdict === 'overpriced' ? 'overpriced' : 'fair') + '">' + ph.source_label + '</span>'
+          : '';
+        const phLink = ph
+          ? '<a class="btn btn-ghost" href="' + ph.tracker_url + '" target="_blank" rel="noopener">Price History</a>'
+          : '';
         return '<div class="prod-card ' + (item.sponsored ? 'sponsored' : '') + '">' +
           '<div class="prod-head"><span class="prod-title">' + item.title + '</span><span class="prod-price">€' + item.price_eur.toFixed(2) + '</span></div>' +
           '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">' + item.merchant + '</div>' +
           '<div class="prod-meta">' +
             '<span class="tag score">Score ' + item.match_score + '</span>' +
             '<span class="tag">' + item.source + '</span>' +
+            phTag +
             (item.sponsored ? '<span class="tag sponsored">' + item.disclosure + '</span>' : '') +
           '</div>' +
           '<div class="prod-actions">' +
             '<button class="btn btn-primary" onclick="startAgentCheckout(\\'' + enc + '\\')">Watch Agent Checkout</button>' +
             '<button class="btn btn-ghost" onclick="inspectUrlInVm(\\'' + href + '\\')">Open in VM</button>' +
-            '<a class="btn btn-ghost" href="' + href + '" target="_blank" rel="noopener">Store ↗</a>' +
+            phLink +
+            '<a class="btn btn-ghost" href="' + href + '" target="_blank" rel="noopener">Store</a>' +
           '</div>' +
         '</div>';
       }).join('');
 
-      addBubble('agent', 'Top ranked picks (Shopify UCP MCP + Allagio):' + cardsHtml);
+      addBubble('agent', 'Top ranked picks (Shopify UCP MCP + Allagio + Price History):' + cardsHtml);
     }
 
     window.triggerOneEuroDemo = () => {
@@ -771,10 +1038,15 @@ export function renderWorkspaceHtml(): string {
         document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         activeChannel = btn.dataset.ch;
-        addBubble('agent', 'Switched active channel to <strong>' + activeChannel.toUpperCase() + '</strong> — same Vault & spend caps apply (BL-6).');
+        addBubble('agent', 'Switched active channel to <strong>' + activeChannel.toUpperCase() + '</strong>. Same Vault and spend caps apply (BL-6).');
       });
     });
 
+    syncWorkspaceAvatar();
+    addBubble('agent',
+      '<strong>' + (avatar.name || 'Pip') + '</strong> is ready.<br/>' +
+      'Ask me to search products, check historical pricing, or buy the <strong>€1.00 H-FARM Espresso Pass</strong>. I will pause in the Chromium VM for your approval before unlocking your card.'
+    );
     refreshSidebar();
   </script>
 </body>
