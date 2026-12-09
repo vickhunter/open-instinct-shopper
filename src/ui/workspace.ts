@@ -836,8 +836,9 @@ export function renderWorkspaceHtml(): string {
         vmLog.scrollTop = vmLog.scrollHeight;
       }
 
-      if (state.status === 'awaiting_approval' && pausedProposal) {
-        syncApprovalPanels(pausedProposal);
+      if (state.status === 'awaiting_approval') {
+        if (pausedProposal) syncApprovalPanels(pausedProposal);
+        else refreshSidebar();
       } else if (state.status === 'completed' || state.status === 'idle') {
         syncApprovalPanels(null);
       }
