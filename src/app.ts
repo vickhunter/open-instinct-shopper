@@ -120,7 +120,7 @@ export function createApp(config: AppConfig) {
       const vmDone = await browserAgent.completeApprovedCheckout({
         proposal,
         credentials: creds,
-        fallbackTargetUrl: proposal.product_url,
+        fallbackTargetUrl: proposal.product_url ?? "about:blank",
       });
       if (!vmDone.order_code) {
         throw new DomainError(
