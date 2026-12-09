@@ -69,6 +69,7 @@ export class E2BSandboxManager {
   private session: E2BSandboxSession | null = null;
   private expiresAt = 0;
   private cdpReady = false;
+  private cdpPromise: Promise<string | null> | null = null;
 
   constructor(apiKey?: string) {
     this.apiKey = apiKey;
@@ -100,10 +101,19 @@ export class E2BSandboxManager {
 
   private async ensureChromeCdp(): Promise<string | null> {
     if (!this.handle) return null;
-    const readVersion = async (): Promise<string | null> => {
+    if (this.cdpPromise) return this.cdpPromise;
+    this.cdpPromise = this._ensureChromeCdpInner().finally(() => {
+      this.cdpPromise = null;
+    });
+    return this.cdpPromise;
+  }
+
+  private async _ensureChromeCdpInner(): Promise<string | null> {
+    if (!this.handle) return null;
+    const readVersion = async (port: number): Promise<string | null> => {
       if (!this.handle) return null;
       try {
-        const res = await this.handle.commands.run("curl -sf http://127.0.0.1:9222/json/version");
+        const res = await this.handle.commands.run(`curl -sf http://127.0.0.1:${port}/json/version`);
         const parsed = JSON.parse(res.stdout) as { webSocketDebuggerUrl?: string };
         if (!parsed.webSocketDebuggerUrl) return null;
         const wsPath = new URL(parsed.webSocketDebuggerUrl).pathname;
@@ -113,25 +123,27 @@ export class E2BSandboxManager {
       }
     };
 
-    const existing = await readVersion();
-    if (existing && this.cdpReady) {
-      return existing;
+    const existingProxy = await readVersion(9223);
+    if (existingProxy) {
+      this.cdpReady = true;
+      return existingProxy;
     }
 
-    if (!existing) {
-      await this.handle.files.write("/tmp/cdp_proxy.py", CDP_HOST_PROXY_PY);
+    const existingChrome = await readVersion(9222);
+    const proxyPath = "/home/user/pip_cdp_proxy.py";
+    await this.handle.files.write(proxyPath, CDP_HOST_PROXY_PY);
+
+    if (!existingChrome) {
       await this.handle.commands.run(
         "setsid env DISPLAY=:0 google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check --start-maximized --remote-debugging-port=9222 --remote-allow-origins='*' --user-data-dir=/tmp/pip-chrome about:blank </dev/null >/tmp/pip-chrome.log 2>&1 &"
       );
-    } else {
-      await this.handle.files.write("/tmp/cdp_proxy.py", CDP_HOST_PROXY_PY);
     }
     await this.handle.commands.run(
-      "pgrep -f '[c]dp_proxy.py' >/dev/null 2>&1 || setsid python3 /tmp/cdp_proxy.py </dev/null >/tmp/pip-proxy.log 2>&1 &"
+      `setsid python3 ${proxyPath} </dev/null >/tmp/pip-proxy.log 2>&1 &`
     );
 
-    for (let i = 0; i < 16; i++) {
-      const url = await readVersion();
+    for (let i = 0; i < 20; i++) {
+      const url = await readVersion(9223);
       if (url) {
         this.cdpReady = true;
         return url;
