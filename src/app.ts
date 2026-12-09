@@ -399,6 +399,18 @@ export function createApp(config: AppConfig) {
         ? () => browserAgent.interactiveLogin((url) => vault.getSiteLoginFor(url))
         : undefined,
       requestExternalCheckoutApproval: async ({ title, merchant, price_eur, url }) => {
+        let checkoutUrl = url;
+        if (vmEnabled) {
+          const page = await browserAgent.readCheckoutTotals();
+          checkoutUrl = page.url;
+          if (page.amounts.length && !page.amounts.some((a) => Math.abs(a - price_eur) < 0.01)) {
+            throw new DomainError(
+              "INVALID_INPUT",
+              `Price mismatch: you proposed ${price_eur.toFixed(2)} but the current page (${page.url}) shows ${page.amounts.map((a) => a.toFixed(2)).join(", ")}. Use the total shown on the payment page.`,
+              422
+            );
+          }
+        }
         const proposal = await proposals.submitPurchase(
           {
             product_id: `ext_${Date.now()}`,
@@ -406,7 +418,7 @@ export function createApp(config: AppConfig) {
             merchant,
             price_eur,
             currency: "EUR",
-            product_url: url,
+            product_url: checkoutUrl,
             channel,
           },
           paymentExecutor

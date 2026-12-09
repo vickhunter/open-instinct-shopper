@@ -45,6 +45,7 @@ interface ActiveBrowserHandle {
     waitForTimeout: (ms: number) => Promise<void>;
     evaluate: <R>(fn: ((arg: never) => R) | string, arg?: unknown) => Promise<R>;
     keyboard: { press: (key: string) => Promise<void> };
+    waitForLoadState: (state: string, opts?: Record<string, unknown>) => Promise<void>;
     frames: () => Array<{
       url: () => string;
       fill: (sel: string, val: string, opts?: Record<string, unknown>) => Promise<void>;
@@ -172,6 +173,7 @@ export class BrowserAgentManager {
       throw new Error(`Could not find clickable element matching "${target}" on ${handle.page.url()}`);
     }
     await handle.page.waitForTimeout(1600);
+    await handle.page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
     const frame = await this.snap(handle.page);
     const snap = await this.extractSnapshot(handle.page);
     this.emit(
@@ -316,6 +318,18 @@ export class BrowserAgentManager {
       { action: "LOGIN", detail: `Signed in as ${login.email} with the vaulted login (password never shown to the LLM)` }
     );
     return { ...snap, logged_in_as: login.email };
+  }
+
+  /** Current page URL and every money amount visible on it, so approvals use the real checkout total. */
+  async readCheckoutTotals(): Promise<{ url: string; amounts: number[]; excerpt: string }> {
+    const handle = await this.ensureInteractiveHandle();
+    const text = (await handle.page
+      .evaluate(`(document.body && document.body.innerText) || ''`)
+      .catch(() => "")) as string;
+    const amounts = [...text.matchAll(/(?:[€$£]\s?(\d{1,5}(?:[.,]\d{2})?)|(\d{1,5}(?:[.,]\d{2})?)\s?(?:€|EUR|USD))/g)]
+      .map((m) => Number((m[1] ?? m[2]).replace(",", ".")))
+      .filter((n) => Number.isFinite(n));
+    return { url: handle.page.url(), amounts, excerpt: text.replace(/\s+/g, " ").slice(0, 200) };
   }
 
   async pauseInteractiveForApproval(proposal: PurchaseProposal): Promise<BrowserRunState> {

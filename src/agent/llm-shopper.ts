@@ -62,6 +62,7 @@ Follow these strict rules (BL-1 through BL-6):
      * browser_type(target, text, press_enter) -> types into search bars or forms
      * browser_fill_shipping() -> fills the user's vaulted shipping address & contact details (never touches card fields)
      * browser_login() -> on a site's login page, signs in with the account saved in the Vault for that domain (you never see the password). If a site asks you to sign in or sign up, go to its /login page and call this.
+     * If a site redirects you into onboarding or tours you did not ask for, browser_goto the page the user wanted instead of completing them.
      * Call request_checkout_approval ONLY once the browser is on the actual payment page (card form visible, e.g. checkout.stripe.com), using the exact total shown there.
      * request_checkout_approval(title, merchant, price_eur) -> pauses right before card entry (BL-1) or auto-completes if YOLO mode is armed and within cap.
    - CATALOG / QUICK DEMO: When the user asks for coffee/gifts/Espresso Pass without naming an external site, call search_products FIRST, then propose_purchase(product_id, launch_browser_vm: true) when they want to buy. NEVER invent URLs like h-farm.com.
@@ -436,7 +437,7 @@ async function runOpenAICompatible(
     { role: "user", content: message },
   ];
 
-  for (let turn = 0; turn < 8; turn++) {
+  for (let turn = 0; turn < 14; turn++) {
     const res = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -523,7 +524,7 @@ async function runAnthropic(
   const prior = (ctx.history ?? []).slice(-6).map((h) => ({ role: h.role, content: h.content }));
   const messages: Array<Record<string, unknown>> = [...prior, { role: "user", content: message }];
 
-  for (let turn = 0; turn < 8; turn++) {
+  for (let turn = 0; turn < 14; turn++) {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
