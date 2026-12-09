@@ -1,7 +1,9 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { detectLlmProvider, runShopperAgent } from "./agent/llm-shopper.js";
 import { searchAllagioOffers } from "./connectors/allagio.js";
 import { BrowserAgentManager } from "./connectors/browser-agent.js";
+import { E2BSandboxManager } from "./connectors/e2b-sandbox.js";
 import { searchShopifyStores } from "./connectors/shopify.js";
 import {
   buildSlackApprovalBlocks,
@@ -40,6 +42,11 @@ export interface AppConfig {
   telegramBotToken?: string;
   telegramChatId?: string;
   allagioMcpUrl?: string;
+  e2bApiKey?: string;
+  anthropicApiKey?: string;
+  openaiApiKey?: string;
+  openrouterApiKey?: string;
+  llmModel?: string;
   enableBrowserVm?: boolean;
   paymentExecutorOverride?: PaymentExecutor;
 }
@@ -59,7 +66,15 @@ export function createApp(config: AppConfig) {
 
   const vault = new CardVault({ mode: stripeMode });
   const browserAgent = new BrowserAgentManager();
+  const e2bSandbox = new E2BSandboxManager(config.e2bApiKey);
   const vmEnabled = config.enableBrowserVm !== false;
+  const llmConfig = {
+    anthropicApiKey: config.anthropicApiKey,
+    openaiApiKey: config.openaiApiKey,
+    openrouterApiKey: config.openrouterApiKey,
+    model: config.llmModel,
+  };
+  const llmProvider = detectLlmProvider(llmConfig);
 
   const basePaymentExecutor =
     config.paymentExecutorOverride ??
@@ -186,6 +201,9 @@ export function createApp(config: AppConfig) {
         slack: Boolean(config.slackWebhookUrl),
         telegram: Boolean(config.telegramBotToken),
         browser_vm: vmEnabled,
+        sandbox_provider: e2bSandbox.isConfigured() ? "e2b_desktop" : "local_playwright",
+        e2b: e2bSandbox.isConfigured(),
+        llm: llmProvider,
         allagio_mcp: config.allagioMcpUrl ?? "https://allagio.dev/v1/mcp",
         mcp_server: "/mcp",
       },
@@ -224,11 +242,124 @@ export function createApp(config: AppConfig) {
       }
     })
   );
+  async function browseWithBestSandbox(rawUrl: string) {
+    const target = resolveUrlForVm(rawUrl);
+    const isLocalTarget = target.includes("127.0.0.1") || target.includes("localhost");
+
+    if (e2bSandbox.isConfigured() && !isLocalTarget) {
+      browserAgent.pushExternalState(
+        {
+          sandbox_provider: "e2b_desktop",
+          status: "navigating",
+          current_url: target,
+        },
+        { action: "E2B_BOOT", detail: `Launching isolated E2B Desktop Sandbox for ${target}...` }
+      );
+      const out = await e2bSandbox.openUrlAndCapture(target);
+      return browserAgent.pushExternalState(
+        {
+          sandbox_provider: "e2b_desktop",
+          e2b_sandbox_id: out.sandbox_id,
+          e2b_stream_url: out.stream_url,
+          status: "completed",
+          current_url: target,
+          page_title: `E2B Sandbox (${out.sandbox_id})`,
+          frame_data_url: out.frame_data_url,
+        },
+        { action: "E2B_LIVE", detail: `Opened ${target} inside isolated E2B sandbox ${out.sandbox_id}` }
+      );
+    }
+
+    return browserAgent.browseLiveUrl(target);
+  }
+
+  app.post("/api/vm/e2b/start", async (c) => {
+    if (!e2bSandbox.isConfigured()) {
+      return c.json({ error: "E2B_API_KEY is not configured; using local Playwright VM." }, 400);
+    }
+    const sess = await e2bSandbox.ensureSandbox();
+    browserAgent.pushExternalState(
+      {
+        sandbox_provider: "e2b_desktop",
+        e2b_sandbox_id: sess.sandbox_id,
+        e2b_stream_url: sess.stream_url,
+        status: "idle",
+      },
+      { action: "E2B_READY", detail: `Isolated E2B Desktop sandbox ${sess.sandbox_id} is live.` }
+    );
+    return c.json(sess);
+  });
+
   app.post("/api/vm/browse", async (c) => {
     const body = (await c.req.json()) as { url?: string };
-    const target = resolveUrlForVm(body.url);
-    const state = await browserAgent.browseLiveUrl(target);
+    const state = await browseWithBestSandbox(body.url ?? "https://www.allbirds.com");
     return c.json(state);
+  });
+
+  // Conversational LLM Personal Shopper endpoint (Web, Slack, Telegram parity)
+  app.post("/api/chat", async (c) => {
+    const body = (await c.req.json()) as { message?: string; channel?: Channel };
+    const text = (body.message ?? "").trim();
+    if (!text) return c.json({ error: "message is required" }, 400);
+    const channel: Channel = body.channel ?? "web";
+
+    const result = await runShopperAgent(text, llmConfig, {
+      channel,
+      searchProducts: (query, maxPriceEur) =>
+        executeSearch({ query, max_price_eur: maxPriceEur, include_sponsored: true }),
+      getBudget: () => proposals.getBudgetStatus(),
+      browseInSandbox: async (url) => {
+        const st = await browseWithBestSandbox(url);
+        return {
+          url: st.current_url,
+          title: st.page_title,
+          provider: st.sandbox_provider ?? "local_playwright",
+        };
+      },
+      proposePurchase: async (product, ch, launchVm) => {
+        const proposal = proposals.createProposal({
+          product_id: product.id,
+          title: product.title,
+          merchant: product.merchant,
+          price_eur: product.price_eur,
+          currency: product.currency,
+          product_url: product.tracked_url ?? product.product_url,
+          sponsored: product.sponsored,
+          disclosure: product.disclosure,
+          channel: ch,
+        });
+        if (vmEnabled && launchVm) {
+          const vSummary = vault.getSummary();
+          await browserAgent.startCheckoutForProposal({
+            proposal,
+            targetUrl: resolveUrlForVm(proposal.product_url),
+            buyerName: vSummary.holder_name,
+            buyerEmail: vSummary.buyer_email,
+          });
+        }
+        return proposal;
+      },
+    });
+
+    return c.json(result);
+  });
+
+  // One-click Telegram webhook registration helper
+  app.post("/api/telegram/register-webhook", async (c) => {
+    if (!config.telegramBotToken) {
+      return c.json({ error: "TELEGRAM_BOT_TOKEN is not configured" }, 400);
+    }
+    const webhookUrl = `${config.publicBaseUrl.replace(/\/$/, "")}/api/webhooks/telegram`;
+    const res = await fetch(
+      `https://api.telegram.org/bot${config.telegramBotToken}/setWebhook`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: webhookUrl }),
+      }
+    );
+    const data = await res.json();
+    return c.json({ webhook_url: webhookUrl, telegram_response: data });
   });
 
   // Search
@@ -519,6 +650,57 @@ export function createApp(config: AppConfig) {
 
       await sendTelegramMessage({ botToken: config.telegramBotToken, chatId, text: summary });
       return c.json({ ok: true, summary });
+    }
+
+    // Free-text natural-language shopping chat via Telegram (LLM tool-calling loop)
+    if (text && chatId) {
+      const result = await runShopperAgent(text, llmConfig, {
+        channel: "telegram",
+        searchProducts: (query, maxPriceEur) =>
+          executeSearch({ query, max_price_eur: maxPriceEur, include_sponsored: true }),
+        getBudget: () => proposals.getBudgetStatus(),
+        browseInSandbox: async (url) => {
+          const st = await browseWithBestSandbox(url);
+          return {
+            url: st.current_url,
+            title: st.page_title,
+            provider: st.sandbox_provider ?? "local_playwright",
+          };
+        },
+        proposePurchase: async (product, ch, launchVm) => {
+          const proposal = proposals.createProposal({
+            product_id: product.id,
+            title: product.title,
+            merchant: product.merchant,
+            price_eur: product.price_eur,
+            currency: product.currency,
+            product_url: product.tracked_url ?? product.product_url,
+            sponsored: product.sponsored,
+            disclosure: product.disclosure,
+            channel: ch,
+          });
+          if (vmEnabled && launchVm) {
+            const vSummary = vault.getSummary();
+            await browserAgent.startCheckoutForProposal({
+              proposal,
+              targetUrl: resolveUrlForVm(proposal.product_url),
+              buyerName: vSummary.holder_name,
+              buyerEmail: vSummary.buyer_email,
+            });
+          }
+          return proposal;
+        },
+      });
+
+      await sendTelegramMessage({
+        botToken: config.telegramBotToken,
+        chatId,
+        text: result.reply,
+        replyMarkup: result.proposal
+          ? buildTelegramApprovalKeyboard(result.proposal)
+          : undefined,
+      });
+      return c.json({ ok: true, result });
     }
 
     return c.json({ ok: true });

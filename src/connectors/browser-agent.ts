@@ -10,6 +10,9 @@ export interface BrowserStep {
 export interface BrowserRunState {
   run_id: string;
   proposal_id?: string;
+  sandbox_provider?: "e2b_desktop" | "local_playwright";
+  e2b_sandbox_id?: string;
+  e2b_stream_url?: string;
   status:
     | "idle"
     | "navigating"
@@ -63,6 +66,14 @@ export class BrowserAgentManager {
 
   getState(): BrowserRunState {
     return { ...this.currentState, steps: [...this.currentState.steps] };
+  }
+
+  pushExternalState(
+    patch: Partial<BrowserRunState>,
+    step?: { action: string; detail: string }
+  ): BrowserRunState {
+    this.emit(patch, step);
+    return this.getState();
   }
 
   subscribe(fn: Listener): () => void {

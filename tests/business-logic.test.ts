@@ -245,4 +245,42 @@ describe("BL-5 & BL-6: Offline Fallback & Multi-Channel Parity (Web, Slack, Tele
     expect(proposeData.result.isError).toBe(true);
     expect(proposeData.result.content[0].text).toContain("exceeds per-order cap");
   });
+
+  it("runs /api/chat and free-text Telegram messages through the shopper agent loop enforcing BL-1 & BL-6", async () => {
+    const app = makeTestApp();
+    const healthRes = await app.request("/api/health");
+    const health = (await healthRes.json()) as {
+      connectors: { llm: string; sandbox_provider: string; e2b: boolean };
+    };
+    expect(health.connectors.llm).toBe("deterministic");
+    expect(health.connectors.sandbox_provider).toBe("local_playwright");
+    expect(health.connectors.e2b).toBe(false);
+
+    const chatRes = await app.request("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Buy me the €1.00 espresso pass", channel: "web" }),
+    });
+    expect(chatRes.status).toBe(200);
+    const chatData = (await chatRes.json()) as {
+      proposal?: { status: string; price_eur: number };
+      products: Array<{ price_history?: { verdict: string } }>;
+    };
+    // BL-1: agent may only propose, never auto-complete payment
+    expect(chatData.proposal?.status).toBe("pending_approval");
+    expect(chatData.proposal?.price_eur).toBe(1.0);
+    expect(chatData.products[0]?.price_history?.verdict).toBe("good_deal");
+
+    const tgRes = await app.request("/api/webhooks/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: { chat: { id: 999 }, from: { username: "victor" }, text: "check my budget" },
+      }),
+    });
+    expect(tgRes.status).toBe(200);
+    const tgData = (await tgRes.json()) as { ok: boolean; result: { reply: string } };
+    expect(tgData.ok).toBe(true);
+    expect(tgData.result.reply).toContain("per-order cap");
+  });
 });

@@ -810,7 +810,8 @@ export function renderWorkspaceHtml(): string {
       const p = await pRes.json();
 
       document.getElementById('top-pills').innerHTML = [
-        { l: 'Chromium VM', on: true },
+        { l: h.connectors.e2b ? 'E2B Cloud Sandbox' : 'Chromium VM', on: true },
+        { l: 'LLM: ' + h.connectors.llm, on: h.connectors.llm !== 'deterministic' },
         { l: 'Stripe: ' + h.connectors.stripe, on: h.connectors.stripe !== 'sandbox_demo' },
         { l: 'Slack', on: h.connectors.slack },
         { l: 'Telegram', on: h.connectors.telegram },
@@ -956,36 +957,25 @@ export function renderWorkspaceHtml(): string {
 
     async function handleChatCommand(text) {
       addBubble('user', text);
-      const lower = text.toLowerCase();
-
-      if (lower.includes('allbirds') && lower.includes('browse')) {
-        await inspectUrlInVm('https://www.allbirds.com');
-        return;
-      }
-
-      const budgetMatch = text.match(/€\s*(\d+)/);
-      const maxPrice = budgetMatch ? Number(budgetMatch[1]) : (lower.includes('1.00') || lower.includes('1 euro') ? 5 : 25);
-
-      const res = await fetch('/api/search', {
+      const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: text, max_price_eur: maxPrice, include_sponsored: true })
+        body: JSON.stringify({ message: text, channel: activeChannel })
       });
       const data = await res.json();
 
-      if (!data.results.length) {
-        addBubble('agent', 'No matching in-stock items found.');
-        return;
+      if (data.proposal) {
+        pausedProposal = data.proposal;
+        if (lastVmState) renderVmState(lastVmState);
+        if (data.proposal.status === 'pending_approval') {
+          vmApprovalBar.classList.add('show');
+          document.getElementById('vm-approval-title').textContent =
+            'Approve €' + data.proposal.price_eur.toFixed(2) + ' · ' + data.proposal.title;
+        }
+        await refreshSidebar();
       }
 
-      if ((lower.includes('buy') || lower.includes('compra')) && lower.includes('espresso')) {
-        const pass = data.results.find(r => r.id === 'hfarm-espresso-pass-01') || data.results[0];
-        addBubble('agent', 'Found <strong>' + pass.title + ' (€' + pass.price_eur.toFixed(2) + ')</strong>. Launching isolated Chromium VM to prepare checkout...');
-        await startAgentCheckout(encodeURIComponent(JSON.stringify(pass)));
-        return;
-      }
-
-      const cardsHtml = data.results.slice(0, 3).map(item => {
+      const cardsHtml = (data.products || []).slice(0, 3).map(item => {
         const enc = encodeURIComponent(JSON.stringify(item));
         const href = item.tracked_url || item.product_url;
         const ph = item.price_history;
@@ -1013,7 +1003,8 @@ export function renderWorkspaceHtml(): string {
         '</div>';
       }).join('');
 
-      addBubble('agent', 'Top ranked picks (Shopify UCP MCP + Allagio + Price History):' + cardsHtml);
+      const replyHtml = (data.reply || 'Done.').replace(/\\n/g, '<br/>');
+      addBubble('agent', replyHtml + (data.proposal ? '' : cardsHtml));
     }
 
     window.triggerOneEuroDemo = () => {
