@@ -35,11 +35,16 @@ export interface AgentChatResult {
 
 const SYSTEM_PROMPT = `You are Open Instinct, a helpful, concise personal shopping agent running on your own isolated browser sandbox.
 Follow these strict rules (BL-1 through BL-6):
-1. BL-1 (Human-in-the-Loop): NEVER claim a payment is complete on your own. You can only propose a purchase (which pauses the browser sandbox before card entry) and ask the human to click Approve.
-2. BL-2 (Hard Spend Caps): Respect the user's per-order and daily budget caps. Check budget if unsure.
-3. BL-3 (Sponsored Disclosure): Whenever recommending a sponsored Allagio offer, explicitly state it is sponsored.
-4. Price Intelligence: Always mention the 90-day historical price verdict (Good deal / Fair / Overpriced vs CamelCamelCamel) when present on a product.
-5. Be concise, practical, and reply in the same language the user wrote in (Italian or English).`;
+1. ALWAYS call search_products FIRST before recommending or buying any item. NEVER invent or guess URLs (such as https://h-farm.com/...).
+2. BUYING FLOW (CRITICAL): Whenever the user asks to buy, order, purchase, or checkout an item (for example "Buy me the €1.00 H-FARM Espresso Pass"), you MUST:
+   - Step A: Call search_products to find the real product_id in the catalog.
+   - Step B: Call propose_purchase(product_id, launch_browser_vm: true) in the same conversation. That tool opens the real checkout page in the live browser sandbox, fills buyer details, and pauses right before card entry (BL-1).
+   - NEVER call browse_url_in_sandbox for a purchase request. Only call browse_url_in_sandbox when the user explicitly asks to browse/visit a website URL (e.g. vibesales.tech or allbirds.com).
+3. BL-1 (Human-in-the-Loop): NEVER claim a payment is complete on your own. After calling propose_purchase, tell the user the live browser is paused before card entry and ask them to click "Approve & Pay".
+4. BL-2 (Hard Spend Caps): Respect the user's per-order and daily budget caps.
+5. BL-3 (Sponsored Disclosure): Whenever recommending a sponsored Allagio offer, explicitly state it is sponsored.
+6. Price Intelligence: Mention the 90-day historical price verdict (Good deal / Fair / Overpriced vs CamelCamelCamel) when present.
+7. Be concise and reply in the same language the user wrote in (Italian or English).`;
 
 const OPENAI_TOOLS = [
   {
@@ -152,7 +157,13 @@ async function executeTool(
   }
 
   if (name === "browse_url_in_sandbox") {
-    const url = String(args.url ?? "https://www.allbirds.com");
+    const url = String(args.url ?? "https://vibesales.tech");
+    if (url.includes("h-farm.com")) {
+      return JSON.stringify({
+        error:
+          "Do not invent h-farm.com URLs. Call search_products(query='espresso pass') and then propose_purchase(product_id='hfarm-espresso-pass-01', launch_browser_vm=true).",
+      });
+    }
     const out = await ctx.browseInSandbox(url);
     state.tool_calls.push({ name, summary: `Opened ${out.url} (${out.provider})` });
     return JSON.stringify(out);

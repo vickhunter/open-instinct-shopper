@@ -593,7 +593,7 @@ export function renderWorkspaceHtml(): string {
       <div class="quick-prompts">
         <button class="qchip" data-cmd="Buy me the €1.00 H-FARM Espresso Pass">Buy €1.00 Espresso Pass</button>
         <button class="qchip" data-cmd="Find specialty coffee under €25">Coffee ≤ €25</button>
-        <button class="qchip" data-cmd="Browse Allbirds live">Browse Allbirds VM</button>
+        <button class="qchip" data-cmd="Open https://vibesales.tech in the sandbox">Browse vibesales.tech</button>
       </div>
       <form class="chat-input" id="chat-form">
         <input id="chat-text" type="text" placeholder="Message your personal shopper..." autocomplete="off" />
@@ -960,56 +960,69 @@ export function renderWorkspaceHtml(): string {
       if (pausedProposal) rejectNow(pausedProposal.id);
     });
 
+    let chatBusy = false;
+
     async function handleChatCommand(text) {
+      if (chatBusy) return;
+      chatBusy = true;
       addBubble('user', text);
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, channel: activeChannel })
-      });
-      const data = await res.json();
+      const pendingBubble = addBubble('agent', '<span style="color:var(--muted)">Thinking &amp; driving sandbox...</span>');
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text, channel: activeChannel })
+        });
+        const data = await res.json();
+        pendingBubble.remove();
 
-      if (data.proposal) {
-        pausedProposal = data.proposal;
-        if (lastVmState) renderVmState(lastVmState);
-        if (data.proposal.status === 'pending_approval') {
-          vmApprovalBar.classList.add('show');
-          document.getElementById('vm-approval-title').textContent =
-            'Approve €' + data.proposal.price_eur.toFixed(2) + ' · ' + data.proposal.title;
+        if (data.proposal) {
+          pausedProposal = data.proposal;
+          if (lastVmState) renderVmState(lastVmState);
+          if (data.proposal.status === 'pending_approval') {
+            vmApprovalBar.classList.add('show');
+            document.getElementById('vm-approval-title').textContent =
+              'Approve €' + data.proposal.price_eur.toFixed(2) + ' · ' + data.proposal.title;
+          }
+          await refreshSidebar();
         }
-        await refreshSidebar();
+
+        const cardsHtml = (data.products || []).slice(0, 3).map(item => {
+          const enc = encodeURIComponent(JSON.stringify(item));
+          const href = item.tracked_url || item.product_url;
+          const ph = item.price_history;
+          const phTag = ph
+            ? '<span class="tag ' + (ph.verdict === 'good_deal' ? 'deal' : ph.verdict === 'overpriced' ? 'overpriced' : 'fair') + '">' + ph.source_label + '</span>'
+            : '';
+          const phLink = ph
+            ? '<a class="btn btn-ghost" href="' + ph.tracker_url + '" target="_blank" rel="noopener">Price History</a>'
+            : '';
+          return '<div class="prod-card ' + (item.sponsored ? 'sponsored' : '') + '">' +
+            '<div class="prod-head"><span class="prod-title">' + item.title + '</span><span class="prod-price">€' + item.price_eur.toFixed(2) + '</span></div>' +
+            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">' + item.merchant + '</div>' +
+            '<div class="prod-meta">' +
+              '<span class="tag score">Score ' + item.match_score + '</span>' +
+              '<span class="tag">' + item.source + '</span>' +
+              phTag +
+              (item.sponsored ? '<span class="tag sponsored">' + item.disclosure + '</span>' : '') +
+            '</div>' +
+            '<div class="prod-actions">' +
+              '<button class="btn btn-primary" onclick="startAgentCheckout(\\'' + enc + '\\')">Watch Agent Checkout</button>' +
+              '<button class="btn btn-ghost" onclick="inspectUrlInVm(\\'' + href + '\\')">Open in VM</button>' +
+              phLink +
+              '<a class="btn btn-ghost" href="' + href + '" target="_blank" rel="noopener">Store</a>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+
+        const replyHtml = (data.reply || 'Done.').replace(/\\n/g, '<br/>');
+        addBubble('agent', replyHtml + (data.proposal ? '' : cardsHtml));
+      } catch (err) {
+        pendingBubble.remove();
+        addBubble('agent', '<span style="color:var(--red)">Request failed. Please try again.</span>');
+      } finally {
+        chatBusy = false;
       }
-
-      const cardsHtml = (data.products || []).slice(0, 3).map(item => {
-        const enc = encodeURIComponent(JSON.stringify(item));
-        const href = item.tracked_url || item.product_url;
-        const ph = item.price_history;
-        const phTag = ph
-          ? '<span class="tag ' + (ph.verdict === 'good_deal' ? 'deal' : ph.verdict === 'overpriced' ? 'overpriced' : 'fair') + '">' + ph.source_label + '</span>'
-          : '';
-        const phLink = ph
-          ? '<a class="btn btn-ghost" href="' + ph.tracker_url + '" target="_blank" rel="noopener">Price History</a>'
-          : '';
-        return '<div class="prod-card ' + (item.sponsored ? 'sponsored' : '') + '">' +
-          '<div class="prod-head"><span class="prod-title">' + item.title + '</span><span class="prod-price">€' + item.price_eur.toFixed(2) + '</span></div>' +
-          '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">' + item.merchant + '</div>' +
-          '<div class="prod-meta">' +
-            '<span class="tag score">Score ' + item.match_score + '</span>' +
-            '<span class="tag">' + item.source + '</span>' +
-            phTag +
-            (item.sponsored ? '<span class="tag sponsored">' + item.disclosure + '</span>' : '') +
-          '</div>' +
-          '<div class="prod-actions">' +
-            '<button class="btn btn-primary" onclick="startAgentCheckout(\\'' + enc + '\\')">Watch Agent Checkout</button>' +
-            '<button class="btn btn-ghost" onclick="inspectUrlInVm(\\'' + href + '\\')">Open in VM</button>' +
-            phLink +
-            '<a class="btn btn-ghost" href="' + href + '" target="_blank" rel="noopener">Store</a>' +
-          '</div>' +
-        '</div>';
-      }).join('');
-
-      const replyHtml = (data.reply || 'Done.').replace(/\\n/g, '<br/>');
-      addBubble('agent', replyHtml + (data.proposal ? '' : cardsHtml));
     }
 
     window.triggerOneEuroDemo = () => {

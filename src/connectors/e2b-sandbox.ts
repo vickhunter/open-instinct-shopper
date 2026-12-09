@@ -83,7 +83,8 @@ export class E2BSandboxManager {
       throw new Error("E2B sandbox handle unavailable.");
     }
     await this.handle.open(url);
-    await this.handle.wait(2200);
+    // Give the E2B desktop browser enough time to launch and paint the target page
+    await this.handle.wait(5500);
     const bytes = await this.handle.screenshot("bytes");
     const b64 = Buffer.from(bytes).toString("base64");
     return {
