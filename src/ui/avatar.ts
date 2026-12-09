@@ -63,6 +63,10 @@ export function renderAvatarClientScript(): string {
       } catch {}
     }
 
+    function renderAvatarSvg(cfg, mood, size) {
+      return renderShopperSvg(cfg, { mood: mood || 'idle', size: size || 64 });
+    }
+
     function renderShopperSvg(cfg, opts = {}) {
       const size = opts.size || 64;
       const mood = opts.mood || 'idle';
