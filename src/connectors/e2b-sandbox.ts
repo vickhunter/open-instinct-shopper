@@ -17,6 +17,13 @@ interface E2BDesktopHandle {
     start: () => Promise<void>;
     getUrl: () => string;
   };
+  commands: {
+    run: (
+      cmd: string,
+      opts?: { background?: boolean }
+    ) => Promise<{ stdout: string; stderr: string; disconnect?: () => Promise<void> }>;
+  };
+  getHost: (port: number) => string;
   isRunning?: () => Promise<boolean>;
   setTimeout?: (timeoutMs: number) => Promise<void>;
   open: (url: string) => Promise<void>;
@@ -32,6 +39,7 @@ export class E2BSandboxManager {
   private handle: E2BDesktopHandle | null = null;
   private session: E2BSandboxSession | null = null;
   private expiresAt = 0;
+  private cdpReady = false;
 
   constructor(apiKey?: string) {
     this.apiKey = apiKey;
@@ -59,6 +67,56 @@ export class E2BSandboxManager {
       }
     }
     return true;
+  }
+
+  private async ensureChromeCdp(): Promise<string | null> {
+    if (!this.handle) return null;
+    const readVersion = async (): Promise<string | null> => {
+      if (!this.handle) return null;
+      try {
+        const res = await this.handle.commands.run("curl -sf http://127.0.0.1:9222/json/version");
+        const parsed = JSON.parse(res.stdout) as { webSocketDebuggerUrl?: string };
+        if (!parsed.webSocketDebuggerUrl) return null;
+        const wsPath = new URL(parsed.webSocketDebuggerUrl).pathname;
+        return `wss://${this.handle.getHost(9223)}${wsPath}`;
+      } catch {
+        return null;
+      }
+    };
+
+    const existing = await readVersion();
+    if (existing && this.cdpReady) {
+      return existing;
+    }
+
+    if (!existing) {
+      const ch = await this.handle.commands.run(
+        "DISPLAY=:0 google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check --start-maximized --remote-debugging-port=9222 --remote-allow-origins='*' --user-data-dir=/tmp/pip-chrome about:blank >/tmp/pip-chrome.log 2>&1",
+        { background: true }
+      );
+      await ch.disconnect?.().catch(() => {});
+    }
+
+    const sc = await this.handle.commands.run(
+      "pgrep -f 'TCP-LISTEN:9223' >/dev/null 2>&1 || socat TCP-LISTEN:9223,bind=0.0.0.0,fork,reuseaddr TCP:127.0.0.1:9222 >/tmp/pip-socat.log 2>&1",
+      { background: true }
+    );
+    await sc.disconnect?.().catch(() => {});
+
+    for (let i = 0; i < 16; i++) {
+      const url = await readVersion();
+      if (url) {
+        this.cdpReady = true;
+        return url;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return null;
+  }
+
+  async getActiveCdpWsUrl(): Promise<string | null> {
+    if (!this.apiKey || !(await this.isAlive())) return null;
+    return this.ensureChromeCdp();
   }
 
   async ensureSandbox(forceNew = false): Promise<E2BSandboxSession> {
@@ -92,6 +150,7 @@ export class E2BSandboxManager {
     await sandbox.stream.start();
     const streamUrl = sandbox.stream.getUrl();
     this.handle = sandbox;
+    this.cdpReady = false;
     this.expiresAt = Date.now() + SANDBOX_TTL_MS;
     this.session = {
       sandbox_id: sandbox.sandboxId,
@@ -99,6 +158,8 @@ export class E2BSandboxManager {
       status: "ready",
       created_at: new Date().toISOString(),
     };
+    // Pre-launch visible Google Chrome with CDP on DISPLAY=:0 so Pip can drive it live
+    void this.ensureChromeCdp().catch(() => {});
     return this.session;
   }
 

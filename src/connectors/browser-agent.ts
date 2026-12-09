@@ -81,6 +81,18 @@ export class BrowserAgentManager {
   private listeners = new Set<Listener>();
   private activeHandles = new Map<string, ActiveBrowserHandle>();
   private interactiveHandle: ActiveBrowserHandle | null = null;
+  private cdpUrlProvider?: () => Promise<string | null>;
+
+  constructor(options?: { cdpUrlProvider?: () => Promise<string | null> }) {
+    this.cdpUrlProvider = options?.cdpUrlProvider;
+  }
+
+  async resetInteractiveHandle(): Promise<void> {
+    if (this.interactiveHandle) {
+      await this.interactiveHandle.browser.close().catch(() => {});
+      this.interactiveHandle = null;
+    }
+  }
 
   private async ensureInteractiveHandle(): Promise<ActiveBrowserHandle> {
     if (this.interactiveHandle) return this.interactiveHandle;
@@ -396,6 +408,23 @@ export class BrowserAgentManager {
     const path = await import("node:path");
     const os = await import("node:os");
     const pw = await import("playwright-core");
+
+    if (this.cdpUrlProvider) {
+      try {
+        const cdpUrl = await this.cdpUrlProvider();
+        if (cdpUrl) {
+          const remoteBrowser = await pw.chromium.connectOverCDP(cdpUrl, { timeout: 12000 });
+          const context = remoteBrowser.contexts()[0] || (await remoteBrowser.newContext());
+          const page = context.pages()[0] || (await context.newPage());
+          return {
+            browser: remoteBrowser,
+            page: page as unknown as ActiveBrowserHandle["page"],
+          };
+        }
+      } catch {
+        // Fall back seamlessly to local headless Chromium
+      }
+    }
 
     const candidates = [
       process.env.CHROMIUM_PATH,

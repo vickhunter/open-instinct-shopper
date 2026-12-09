@@ -20,19 +20,20 @@ export function renderWorkspaceHtml(): string {
     body { overflow-x: hidden; }
     .ws-grid {
       display: grid;
-      grid-template-columns: 310px minmax(0, 1fr) 350px;
+      grid-template-columns: 340px minmax(0, 1fr) 340px;
       min-height: calc(100vh - 60px);
     }
     .rail-left, .rail-right {
-      padding: 16px;
+      padding: 14px;
       border-right: 1px solid var(--border);
       background: var(--paper);
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
       overflow-y: auto;
-      max-height: calc(100vh - 60px);
+      height: calc(100vh - 60px);
     }
+    .rail-left { overflow: hidden; }
     .rail-right { border-right: 0; border-left: 1px solid var(--border); }
     .center-stage {
       padding: 16px 20px;
@@ -157,20 +158,65 @@ export function renderWorkspaceHtml(): string {
     }
     .intent-btn.primary:hover { background: #2A2623; }
 
+    .chat-panel {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+      overflow: hidden;
+    }
+    .chat-panel-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
+    }
     .readout-feed {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding: 12px;
+    }
+    .chat-composer-dock {
+      border-top: 1px solid var(--border);
+      padding: 10px 12px 12px;
+      background: var(--paper);
       display: flex;
       flex-direction: column;
       gap: 8px;
-      max-height: 220px;
-      overflow-y: auto;
     }
-    .msg-bubble {
-      padding: 9px 11px;
-      border-radius: 11px;
-      font-size: 12.5px;
-      line-height: 1.45;
+    .chip-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .chip-mini {
+      padding: 4px 8px;
+      border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--surface);
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip-mini:hover { border-color: var(--ink); }
+    .chip-mini.primary { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
+    .msg-bubble {
+      padding: 9px 11px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      line-height: 1.48;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      max-width: 92%;
     }
     .msg-bubble.user {
       background: var(--ink);
@@ -545,48 +591,32 @@ export function renderWorkspaceHtml(): string {
         </div>
       </div>
 
-      <div>
-        <div class="mono-label" style="margin-bottom:6px">Channel</div>
-        <div class="seg-3">
-          <button type="button" class="tab active" data-ch="web">Web</button>
-          <button type="button" class="tab" data-ch="slack">Slack</button>
-          <button type="button" class="tab" data-ch="telegram">Telegram</button>
+      <div class="seg-3">
+        <button type="button" class="tab active" data-ch="web">Web</button>
+        <button type="button" class="tab" data-ch="slack">Slack</button>
+        <button type="button" class="tab" data-ch="telegram">Telegram</button>
+      </div>
+
+      <span id="active-task-text" style="display:none"></span>
+
+      <div class="card chat-panel">
+        <div class="chat-panel-head">
+          <span class="mono-label">Chat</span>
+          <span class="mono-label" style="font-size:9.5px;color:var(--muted)">Cap <strong id="ab-order" style="color:var(--ink)">€25.00</strong> · <strong id="ab-mode" style="color:var(--ink)">approval only</strong></span>
         </div>
-      </div>
-
-      <div class="card">
-        <div class="mono-label">Task</div>
-        <p style="font-size:12.5px;line-height:1.45;margin:6px 0 0;color:var(--ink)" id="active-task-text">
-          Buy the €1.00 H-FARM Espresso Pass if it is a fair price. Stop before payment.
-        </p>
-        <form class="chat-box" id="chat-form">
-          <input id="chat-text" type="text" placeholder="Message your personal shopper..." autocomplete="off" />
-          <button class="oi-btn oi-btn-dark oi-btn-sm" type="submit" aria-label="Send">Go</button>
-        </form>
-      </div>
-
-      <div>
-        <div class="mono-label">Quick intents</div>
-        <div class="intent-grid">
-          <button type="button" class="intent-btn primary qchip" data-cmd="Buy me the €1.00 H-FARM Espresso Pass">Buy €1.00 Espresso Pass</button>
-          <button type="button" class="intent-btn qchip" data-cmd="Find specialty coffee under €25">Coffee ≤ €25</button>
-          <a href="/compare" class="intent-btn">Compare local gifts</a>
-          <button type="button" class="intent-btn qchip" data-cmd="Check my remaining budget">Check budget</button>
-          <button type="button" class="intent-btn qchip" data-cmd="Open https://vibesales.tech in the sandbox">Browse vibesales.tech</button>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="mono-label" style="margin-bottom:8px">Pip's readout</div>
         <div class="readout-feed" id="chat-feed"></div>
-      </div>
-
-      <div class="card">
-        <div class="mono-label" style="margin-bottom:6px">Active boundaries</div>
-        <div class="kv-row"><span>Per-order cap</span><strong id="ab-order">€25.00</strong></div>
-        <div class="kv-row"><span>Payment autonomy</span><strong id="ab-mode">approval only</strong></div>
-        <div class="kv-row"><span>Data boundary</span><strong>card vault sealed</strong></div>
-        <div class="kv-row"><span>Evidence required</span><strong>90d price history</strong></div>
+        <div class="chat-composer-dock">
+          <div class="chip-strip">
+            <button type="button" class="chip-mini primary qchip" data-cmd="Buy me the €1.00 H-FARM Espresso Pass">Buy €1.00 Espresso Pass</button>
+            <button type="button" class="chip-mini qchip" data-cmd="Open https://vibesales.tech in the sandbox">vibesales.tech</button>
+            <button type="button" class="chip-mini qchip" data-cmd="Find specialty coffee under €25">Coffee ≤ €25</button>
+            <button type="button" class="chip-mini qchip" data-cmd="Check my remaining budget">Budget</button>
+          </div>
+          <form class="chat-box" id="chat-form" style="margin-top:0">
+            <input id="chat-text" type="text" placeholder="Ask Pip to browse or buy..." autocomplete="off" />
+            <button class="oi-btn oi-btn-dark oi-btn-sm" type="submit" aria-label="Send">Send</button>
+          </form>
+        </div>
       </div>
     </aside>
 
@@ -1418,7 +1448,8 @@ export function renderWorkspaceHtml(): string {
       } else if (params.get('autostart') === 'espresso') {
         triggerOneEuroDemo();
       } else if (initialPrompt) {
-        document.getElementById('chat-input').value = initialPrompt;
+        const inp = document.getElementById('chat-text');
+        if (inp) inp.value = initialPrompt;
         handleChatCommand(initialPrompt);
       }
     });

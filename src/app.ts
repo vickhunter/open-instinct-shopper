@@ -74,8 +74,10 @@ export function createApp(config: AppConfig) {
 
   const vault = new CardVault({ mode: stripeMode });
   const receiptScreenshots = new Map<string, string>();
-  const browserAgent = new BrowserAgentManager();
   const e2bSandbox = new E2BSandboxManager(config.e2bApiKey);
+  const browserAgent = new BrowserAgentManager({
+    cdpUrlProvider: () => e2bSandbox.getActiveCdpWsUrl(),
+  });
   const vmEnabled = config.enableBrowserVm !== false;
   const llmConfig = {
     anthropicApiKey: config.anthropicApiKey,
@@ -93,7 +95,15 @@ export function createApp(config: AppConfig) {
     });
 
   function resolveUrlForVm(rawUrl?: string): string {
-    const base = (config.internalBaseUrl || config.publicBaseUrl).replace(/\/$/, "");
+    const publicIsReachable =
+      Boolean(config.publicBaseUrl) &&
+      !config.publicBaseUrl.includes("localhost") &&
+      !config.publicBaseUrl.includes("127.0.0.1");
+    const base = (
+      e2bSandbox.getSession() && publicIsReachable
+        ? config.publicBaseUrl
+        : config.internalBaseUrl || config.publicBaseUrl
+    ).replace(/\/$/, "");
     if (!rawUrl) return `${base}/store/espresso-pass`;
     if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) return rawUrl;
     return `${base}${rawUrl.startsWith("/") ? rawUrl : `/${rawUrl}`}`;
@@ -368,6 +378,7 @@ export function createApp(config: AppConfig) {
       return c.json({ error: "E2B_API_KEY is not configured; using local Playwright VM." }, 400);
     }
     const sess = await e2bSandbox.ensureSandbox();
+    await browserAgent.resetInteractiveHandle();
     browserAgent.pushExternalState(
       {
         sandbox_provider: "e2b_desktop",
@@ -375,7 +386,7 @@ export function createApp(config: AppConfig) {
         e2b_stream_url: sess.stream_url,
         status: "idle",
       },
-      { action: "E2B_READY", detail: `Isolated E2B Desktop sandbox ${sess.sandbox_id} is live.` }
+      { action: "E2B_READY", detail: `Isolated E2B Desktop sandbox ${sess.sandbox_id} is live (Chrome CDP ready).` }
     );
     return c.json(sess);
   });
@@ -446,15 +457,7 @@ export function createApp(config: AppConfig) {
           },
           launchVm
         ),
-      browserGoto: vmEnabled
-        ? async (url) => {
-            const snap = await browserAgent.interactiveGoto(url);
-            if (e2bSandbox.isConfigured() && e2bSandbox.getSession()) {
-              void e2bSandbox.openUrl(snap.url).catch(() => {});
-            }
-            return snap;
-          }
-        : undefined,
+      browserGoto: vmEnabled ? (url) => browserAgent.interactiveGoto(url) : undefined,
       browserClick: vmEnabled ? (target) => browserAgent.interactiveClick(target) : undefined,
       browserType: vmEnabled
         ? (target, text, pressEnter) => browserAgent.interactiveType(target, text, pressEnter)
