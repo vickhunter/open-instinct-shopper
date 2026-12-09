@@ -211,16 +211,16 @@ export function renderOnboardingHtml(): string {
       </div>
 
       <div>
-        <div class="mono-label" style="margin-bottom:6px">Model</div>
-        <div class="model-opt selected">
+        <div class="mono-label" style="margin-bottom:6px">Model · saved locally</div>
+        <div class="model-opt selected" data-model="openai" onclick="selectModel('openai')" style="cursor:pointer">
           <div><strong style="font-size:13px">OpenAI API</strong><div style="font-size:11px;color:var(--muted)">Fastest setup · user-owned key</div></div>
           <span class="mono-label" id="pf-llm" style="color:var(--mint-ink)">CONNECTED</span>
         </div>
-        <div class="model-opt">
+        <div class="model-opt" data-model="ollama" onclick="selectModel('ollama')" style="cursor:pointer">
           <div><strong style="font-size:13px">Ollama local</strong><div style="font-size:11px;color:var(--muted)">Private · runs on your machine</div></div>
           <span class="mono-label">AVAILABLE</span>
         </div>
-        <div class="model-opt">
+        <div class="model-opt" data-model="anthropic" onclick="selectModel('anthropic')" style="cursor:pointer">
           <div><strong style="font-size:13px">Anthropic API</strong><div style="font-size:11px;color:var(--muted)">Alternative provider</div></div>
           <span class="mono-label">OPTIONAL</span>
         </div>
@@ -257,6 +257,17 @@ export function renderOnboardingHtml(): string {
     ${renderAvatarClientScript()}
     const COLORS = ['#FF5C2B', '#149E63', '#2563EB', '#E83E79', '#F5C518', '#7C4DFF'];
     let av = loadAvatarConfig();
+
+    window.selectModel = (provider) => {
+      document.querySelectorAll('.model-opt[data-model]').forEach((el) => {
+        el.classList.toggle('selected', el.getAttribute('data-model') === provider);
+      });
+      try { localStorage.setItem('open_instinct_model_pref', provider); } catch {}
+    };
+    try {
+      const savedModel = localStorage.getItem('open_instinct_model_pref');
+      if (savedModel) selectModel(savedModel);
+    } catch {}
 
     function renderStudio() {
       document.getElementById('nav-pip').innerHTML = renderAvatarSvg(av, 'idle', 24);

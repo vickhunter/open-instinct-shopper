@@ -211,7 +211,7 @@ export function renderMerchantHtml(): string {
       </div>
 
       <div class="box">
-        <div class="mono-label" style="margin-bottom:6px">Autonomy policy</div>
+        <div class="mono-label" style="margin-bottom:6px">Autonomy policy · saved in browser</div>
         <div class="toggle-row">
           <div><strong style="font-size:12.5px">Allow agent carts</strong><div style="font-size:11px;color:var(--muted)">Agents may build &amp; price carts</div></div>
           <input type="checkbox" id="g-carts" checked onchange="syncCapJson()" />
@@ -243,18 +243,38 @@ export function renderMerchantHtml(): string {
     ${renderAvatarClientScript()}
     document.getElementById('nav-pip').innerHTML = renderAvatarSvg(loadAvatarConfig(), 'idle', 24);
 
+    const GUARDRAILS_KEY = 'open_instinct_merchant_guardrails';
+    function restoreGuardrails() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(GUARDRAILS_KEY) || 'null');
+        if (!saved) return;
+        if (typeof saved.carts === 'boolean') document.getElementById('g-carts').checked = saved.carts;
+        if (typeof saved.approval === 'boolean') document.getElementById('g-approval').checked = saved.approval;
+        if (typeof saved.nosub === 'boolean') document.getElementById('g-nosub').checked = saved.nosub;
+        if (typeof saved.inv === 'boolean') document.getElementById('g-inv').checked = saved.inv;
+      } catch {}
+    }
+
     window.syncCapJson = () => {
+      const state = {
+        carts: document.getElementById('g-carts').checked,
+        approval: document.getElementById('g-approval').checked,
+        nosub: document.getElementById('g-nosub').checked,
+        inv: document.getElementById('g-inv').checked,
+      };
+      try { localStorage.setItem(GUARDRAILS_KEY, JSON.stringify(state)); } catch {}
       const obj = {
         merchant: window.location.host,
-        tools: document.getElementById('g-carts').checked ? ['catalog.search', 'cart.prepare'] : ['catalog.search'],
-        payment: document.getElementById('g-approval').checked ? 'buyer_approval_required' : 'policy_capped',
-        substitutions: !document.getElementById('g-nosub').checked,
-        verified_org_invoices: document.getElementById('g-inv').checked
+        tools: state.carts ? ['catalog.search', 'cart.prepare'] : ['catalog.search'],
+        payment: state.approval ? 'buyer_approval_required' : 'policy_capped',
+        substitutions: !state.nosub,
+        verified_org_invoices: state.inv
       };
       document.getElementById('signed-cap-json').textContent = JSON.stringify(obj, null, 2);
     };
 
     async function loadMerchantData() {
+      restoreGuardrails();
       syncCapJson();
       try {
         const res = await fetch('/api/proposals');

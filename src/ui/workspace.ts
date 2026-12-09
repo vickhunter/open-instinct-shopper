@@ -921,7 +921,7 @@ export function renderWorkspaceHtml(): string {
 
       if (vmDisplayMode === 'e2b' && e2bStreamUrl) {
         mountE2bIframe(e2bStreamUrl);
-      } else if (state.frame_data_url) {
+      } else if (typeof state.frame_data_url === 'string' && state.frame_data_url.startsWith('data:image/')) {
         const e2bBtn = state.e2b_stream_url
           ? '<button type="button" onclick="setVmDisplayMode(\\'e2b\\')" style="position:absolute;top:10px;right:10px;background:#141210;color:#FFFFFF;border:1px solid #3D3833;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;cursor:pointer">Switch to Live E2B VM</button>'
           : '';
@@ -1165,7 +1165,13 @@ export function renderWorkspaceHtml(): string {
     };
 
     window.rejectNow = async (id) => {
-      await fetch('/api/proposals/' + id + '/reject', { method: 'POST' });
+      const res = await fetch('/api/proposals/' + id + '/reject', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        addBubble('agent', '<strong style="color:var(--danger)">Decline failed:</strong> ' + (data.error || ('HTTP ' + res.status)));
+        await refreshSidebar();
+        return;
+      }
       pausedProposal = null;
       syncApprovalPanels(null);
       addBubble('agent', 'Declined payment for ' + id + '. Card remained sealed.');
@@ -1406,10 +1412,14 @@ export function renderWorkspaceHtml(): string {
     addBubble('agent', '<strong>' + (avatar.name || 'Pip') + '</strong> is standing by. Browser computer is isolated and card vault is sealed until you approve.');
     refreshSidebar().then(() => {
       const params = new URLSearchParams(window.location.search);
+      const initialPrompt = params.get('prompt');
       if (params.get('vm') === 'e2b') {
         setVmDisplayMode('e2b');
       } else if (params.get('autostart') === 'espresso') {
         triggerOneEuroDemo();
+      } else if (initialPrompt) {
+        document.getElementById('chat-input').value = initialPrompt;
+        handleChatCommand(initialPrompt);
       }
     });
   </script>

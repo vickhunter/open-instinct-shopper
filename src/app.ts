@@ -293,14 +293,34 @@ export function createApp(config: AppConfig) {
     }
   });
 
+  // Serve a crisp inline Pip SVG favicon so browsers never log /favicon.ico 404
+  app.get("/favicon.ico", (c) => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#FF5C2B"/><circle cx="11.5" cy="14" r="2.2" fill="#141210"/><circle cx="20.5" cy="14" r="2.2" fill="#141210"/><path d="M11 20c1.5 2 8.5 2 10 0" stroke="#141210" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg>';
+    return c.body(svg, 200, {
+      "Content-Type": "image/svg+xml",
+      "Cache-Control": "public, max-age=86400",
+    });
+  });
+
   // Live Playwright Browser-VM state, SSE stream & manual browse trigger
   app.get("/api/vm/state", (c) => c.json(browserAgent.getState()));
-  app.get("/api/vm/stream", (c) =>
-    streamSSE(c, async (stream) => {
+  app.get("/api/vm/stream", (c) => {
+    c.header("Cache-Control", "no-cache, no-transform");
+    c.header("X-Accel-Buffering", "no");
+    return streamSSE(c, async (stream) => {
       let open = true;
-      const unsub = browserAgent.subscribe((state) => {
+      const safeWrite = async (payload: { data: string; event?: string }) => {
         if (!open) return;
-        void stream.writeSSE({ data: JSON.stringify(state) });
+        try {
+          await stream.writeSSE(payload);
+        } catch {
+          open = false;
+          unsub();
+        }
+      };
+      const unsub = browserAgent.subscribe((state) => {
+        void safeWrite({ data: JSON.stringify(state) });
       });
       stream.onAbort(() => {
         open = false;
@@ -308,10 +328,10 @@ export function createApp(config: AppConfig) {
       });
       while (open) {
         await stream.sleep(15000);
-        if (open) await stream.writeSSE({ event: "ping", data: "ok" });
+        await safeWrite({ event: "ping", data: "ok" });
       }
-    })
-  );
+    });
+  });
   async function browseWithBestSandbox(rawUrl: string) {
     const target = resolveUrlForVm(rawUrl);
     const isLocalTarget = target.includes("127.0.0.1") || target.includes("localhost");
@@ -426,7 +446,15 @@ export function createApp(config: AppConfig) {
           },
           launchVm
         ),
-      browserGoto: vmEnabled ? (url) => browserAgent.interactiveGoto(url) : undefined,
+      browserGoto: vmEnabled
+        ? async (url) => {
+            const snap = await browserAgent.interactiveGoto(url);
+            if (e2bSandbox.isConfigured() && e2bSandbox.getSession()) {
+              void e2bSandbox.openUrl(snap.url).catch(() => {});
+            }
+            return snap;
+          }
+        : undefined,
       browserClick: vmEnabled ? (target) => browserAgent.interactiveClick(target) : undefined,
       browserType: vmEnabled
         ? (target, text, pressEnter) => browserAgent.interactiveType(target, text, pressEnter)
@@ -644,6 +672,10 @@ export function createApp(config: AppConfig) {
   app.post("/api/proposals/:id/reject", (c) => {
     try {
       const proposal = proposals.rejectProposal(c.req.param("id"));
+      browserAgent.pushExternalState(
+        { status: "idle" },
+        { action: "DECLINED", detail: `Declined ${proposal.title} (€${proposal.price_eur.toFixed(2)}). Card remained sealed.` }
+      );
       return c.json({ proposal });
     } catch (err) {
       if (err instanceof DomainError) {
