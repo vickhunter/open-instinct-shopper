@@ -1,4 +1,5 @@
 import type { PurchaseProposal, RankedProduct } from "../domain/types.js";
+import type { VaultCardSummary } from "../domain/vault.js";
 
 export function formatTelegramSearchText(
   query: string,
@@ -41,6 +42,101 @@ export function buildTelegramApprovalKeyboard(proposal: PurchaseProposal, public
 
 export function cleanTelegramText(text: string): string {
   return text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1");
+}
+
+export function formatTelegramReceiptText(
+  proposal: PurchaseProposal,
+  vaultSummary?: VaultCardSummary
+): string {
+  const paidAt = (proposal.decided_at ?? proposal.created_at).replace("T", " ").slice(0, 16) + " UTC";
+  const lines = [
+    "Receipt Confirmed",
+    `Order: ${proposal.receipt_id ?? proposal.id}`,
+    `Item: ${proposal.title}`,
+    `Merchant: ${proposal.merchant}`,
+    `Total: €${proposal.price_eur.toFixed(2)}`,
+    vaultSummary ? `Card: ${vaultSummary.brand} •••• ${vaultSummary.last4}` : undefined,
+    `Approved by: ${proposal.approved_by ?? "human"}`,
+    `Time: ${paidAt}`,
+    proposal.checkout_url ? `Checkout: ${proposal.checkout_url}` : undefined,
+  ].filter(Boolean);
+  return lines.join("\n");
+}
+
+export function buildTelegramReceiptKeyboard(proposal: PurchaseProposal, publicBaseUrl?: string) {
+  if (!publicBaseUrl || !/^https:\/\//i.test(publicBaseUrl)) return undefined;
+  const base = publicBaseUrl.replace(/\/$/, "");
+  return {
+    inline_keyboard: [
+      [
+        {
+          text: "View Full Receipt",
+          url: `${base}/receipt/${encodeURIComponent(proposal.id)}`,
+        },
+      ],
+    ],
+  };
+}
+
+export async function answerTelegramCallback(options: {
+  botToken?: string;
+  callbackQueryId?: string;
+  text?: string;
+}): Promise<void> {
+  if (!options.botToken?.trim() || !options.callbackQueryId) return;
+  try {
+    await fetch(`https://api.telegram.org/bot${options.botToken}/answerCallbackQuery`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        callback_query_id: options.callbackQueryId,
+        text: options.text,
+      }),
+    });
+  } catch {
+    // Non-blocking
+  }
+}
+
+export async function sendTelegramReceipt(options: {
+  botToken?: string;
+  chatId?: string | number;
+  proposal: PurchaseProposal;
+  vaultSummary?: VaultCardSummary;
+  publicBaseUrl?: string;
+  screenshotDataUrl?: string;
+}): Promise<void> {
+  const text = formatTelegramReceiptText(options.proposal, options.vaultSummary);
+  const replyMarkup = buildTelegramReceiptKeyboard(options.proposal, options.publicBaseUrl);
+  if (
+    options.botToken?.trim() &&
+    options.chatId &&
+    options.screenshotDataUrl?.startsWith("data:image/")
+  ) {
+    try {
+      const [meta, b64] = options.screenshotDataUrl.split(",", 2);
+      const mime = meta.match(/^data:([^;]+)/)?.[1] ?? "image/png";
+      const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+      const form = new FormData();
+      form.append("chat_id", String(options.chatId));
+      form.append("caption", text.slice(0, 1000));
+      if (replyMarkup) form.append("reply_markup", JSON.stringify(replyMarkup));
+      form.append("photo", new Blob([bin], { type: mime }), "receipt.png");
+      const res = await fetch(`https://api.telegram.org/bot${options.botToken}/sendPhoto`, {
+        method: "POST",
+        body: form,
+      });
+      if (res.ok) return;
+    } catch {
+      // Fall back to text receipt
+    }
+  }
+  await sendTelegramMessage({
+    botToken: options.botToken,
+    chatId: options.chatId,
+    text,
+    replyMarkup,
+  });
 }
 
 export async function sendTelegramMessage(options: {

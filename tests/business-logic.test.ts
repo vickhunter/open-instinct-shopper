@@ -418,5 +418,17 @@ describe("BL-5 & BL-6: Offline Fallback & Multi-Channel Parity (Web, Slack, Tele
     const loginText = await loginRes.text();
     expect(loginText).not.toContain("s3cret-pass");
     expect(JSON.parse(loginText).site_logins).toEqual([{ domain: "vibesales.tech", email: "pip@example.com" }]);
+
+    // FR-12: Viewable HTML receipt page renders masked card and never exposes PAN/CVC or saved passwords
+    const completedId = (tgJson.proposal as { id?: string } | undefined)?.id;
+    expect(completedId).toBeTruthy();
+    const receiptRes = await app.request(`/receipt/${completedId}`);
+    expect(receiptRes.status).toBe(200);
+    const receiptHtml = await receiptRes.text();
+    expect(receiptHtml).toContain("CONFIRMED RECEIPT");
+    expect(receiptHtml).toContain("•••• 9876");
+    expect(receiptHtml).toContain("Treviso");
+    expect(receiptHtml).not.toContain("4111111111119876");
+    expect(receiptHtml).not.toContain("s3cret-pass");
   });
 });

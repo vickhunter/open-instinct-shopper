@@ -151,6 +151,25 @@ paths:
       responses:
         "200":
           description: Updated SpendPolicy
+  /api/vault/logins:
+    post:
+      summary: Save per-domain merchant login in Vault (password stays server-side; never returned)
+      responses:
+        "200":
+          description: Masked Vault summary with saved login domains and emails
+  /receipt/{id}:
+    get:
+      summary: Viewable HTML receipt for a completed purchase proposal (FR-12)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Printable HTML receipt with masked card and confirmation screenshot
+        "404":
+          description: Receipt not found
   /mcp:
     post:
       summary: JSON-RPC 2.0 MCP server endpoint (shop_search, propose_purchase, approve_purchase, get_budget_status)

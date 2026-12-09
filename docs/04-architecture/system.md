@@ -1,48 +1,54 @@
 # System Architecture
 
-> **Layer 4 (Technical Decisions & Stack).** Deliberately separated from `docs/01-business-logic/rules.md` so the tech stack can change without rewriting business rules.
-
 ## Stack
-- **Runtime / Framework**: [Hono](https://hono.dev) + TypeScript — identical Web-Standard `fetch` handler runs on:
-  - Local dev (Node 20+ / Bun)
-  - **Cloudflare Workers** (`wrangler deploy`)
-  - **Vercel** (`vercel deploy`)
-- **Spec-First API**: `docs/05-api/openapi.yaml` defines every HTTP endpoint.
-- **Zero-Dependency Core**: Domain logic (`src/domain/`) uses pure TypeScript with zero framework imports, making unit tests fast and deterministic.
+- **Runtime / Framework**: [Hono](https://hono.dev) + TypeScript
+  - **Railway (recommended)**: Docker container (`Dockerfile`, `mcr.microsoft.com/playwright:v1.65.2-noble`) with Node 20+ and full Playwright Chromium browser automation.
+  - **Local dev**: Node 20+ (`npm run dev`).
+  - **Cloudflare Workers (lightweight, no browser VM)**: `src/worker.ts` + `wrangler.toml`.
+- **LLM Agent Loop**: `src/agent/llm-shopper.ts` — OpenAI or Anthropic tool-calling loop with deterministic fallback when no LLM key is set.
+- **Browser Automation**: `src/connectors/browser-agent.ts` (Playwright Chromium with SSE live frames) + optional `src/connectors/e2b-sandbox.ts` (E2B Desktop cloud VMs).
+- **Pure Domain Core**: `src/domain/` has zero HTTP or framework imports so business rules are fast and deterministic to test.
+- **State**: Currently in-memory (Vault, spend policy, proposals, chat history, receipt screenshots); resets on restart or redeploy.
 
 ## Directory Layout
 ```text
 open-instinct-shopper/
 ├── docs/
-│   ├── 01-business-logic/rules.md     # Pure behavior (source of truth)
-│   ├── 02-requirements/functional.md  # FR/NFR + Mermaid use case diagram
-│   ├── 03-design-canvas/              # Throwaway canvas learnings
+│   ├── 01-business-logic/rules.md     # Business rules (BL-1..BL-6)
+│   ├── 02-requirements/functional.md  # Functional & non-functional requirements
+│   ├── 03-design-canvas/              # Early wireframe notes
 │   ├── 04-architecture/system.md      # This file
 │   └── 05-api/openapi.yaml            # OpenAPI 3.1 contract
 ├── .devin/skills/
-│   └── business-logic-drift-check/    # Devin Review / Bot skill for PRs
-├── AGENTS.md                          # Agent guardrails & patterns
-├── BACKLOG.md                         # 1-2 min live demo tweaks for Devin Bot
+│   └── business-logic-drift-check/    # PR review skill for BL-1..BL-6 drift
+├── AGENTS.md                          # Coding agent guardrails & commands
+├── BACKLOG.md                         # Extension ideas
+├── Dockerfile                         # Railway container with Playwright Chromium
+├── railway.json                       # Railway build/deploy config
 ├── src/
-│   ├── domain/                        # Pure business logic (ranking, budget, proposals)
-│   ├── connectors/                    # Shopify UCP MCP, Allagio MCP, Stripe, Slack, Telegram
+│   ├── agent/llm-shopper.ts           # OpenAI/Anthropic tool-calling loop
+│   ├── domain/                        # Pure business logic (proposals, ranking, vault, types)
+│   ├── connectors/                    # Browser VM, E2B, Shopify, Allagio, Stripe, Slack, Telegram
 │   ├── mcp/                           # Inbound MCP JSON-RPC server (/mcp)
-│   ├── ui/                            # Swiss editorial Web UI
-│   ├── app.ts                         # Hono router (shared by Node/CF/Vercel)
-│   ├── server.ts                      # Local Node/Bun entrypoint
+│   ├── ui/                            # Landing, Workspace, Compare, Setup, Approval, Receipt, Merchant, Store
+│   ├── app.ts                         # Hono router (shared by Node/Railway/CF)
+│   ├── server.ts                      # Node entrypoint
 │   └── worker.ts                      # Cloudflare Workers entrypoint
-└── tests/                             # Requirement-driven tests (BL-1..BL-6)
+└── tests/
+    └── business-logic.test.ts         # Requirement-mapped tests (BL-1..BL-6)
 ```
 
-## External Protocol Integrations
-1. **Shopify Storefront UCP MCP (`POST https://{store}/api/ucp/mcp`)**:
-   - Exposes `GET /.well-known/ucp-profile.json` at `PUBLIC_BASE_URL` so Shopify validates our UCP agent profile when deployed.
-   - Falls back to Shopify's public `/products.json` (works even from localhost) and finally to a curated offline catalog if Wi-Fi drops.
-2. **Allagio MCP (`POST https://allagio.dev/v1/mcp`)**:
-   - Calls `browse_offers` (unauthenticated public supply feed).
-   - Falls back to clearly-labeled `allagio_sample` offers if the public feed is empty or unreachable.
-3. **Stripe Checkout (`POST https://api.stripe.com/v1/checkout/sessions`)**:
-   - Uses `STRIPE_SECRET_KEY` (`sk_test_...` or `sk_live_...`) on human approval to create a real Checkout Session URL (no raw card handling on our server; PCI-safe, avoids 3DS/CAPTCHA surprises on stage).
-   - Runs in `sandbox_demo` mode if `STRIPE_SECRET_KEY` is unset.
-4. **Slack & Telegram**:
-   - Inbound webhooks (`POST /api/webhooks/slack`, `POST /api/webhooks/telegram`) plus optional outbound notifications (`SLACK_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`).
+## External Integrations
+1. **Browser Computer (`BrowserAgentManager` & `E2BSandboxManager`)**:
+   - Drives live Playwright Chromium across arbitrary HTTPS sites (`goto`, `click`, `type`, `fill_shipping`, `login`, `request_checkout_approval`).
+   - Streams step logs and screenshots over SSE (`GET /api/vm/stream`).
+   - Supports hosted Stripe Checkout iframes and standard HTML forms, returning a receipt only after merchant confirmation.
+2. **Shopify Storefront UCP MCP (`POST https://{store}/api/ucp/mcp`)**:
+   - Exposes `GET /.well-known/ucp-profile.json` at `PUBLIC_BASE_URL`.
+   - Falls back to Shopify's public `/products.json` and then a curated offline catalog.
+3. **Allagio MCP (`POST https://allagio.dev/v1/mcp`)**:
+   - Calls `browse_offers` and falls back to clearly labeled `allagio_sample` offers if unreachable.
+4. **Stripe Checkout (`POST https://api.stripe.com/v1/checkout/sessions`)**:
+   - Optional Checkout Session creation when `STRIPE_SECRET_KEY` is set; defaults to `sandbox_vault` mode.
+5. **Telegram & Slack**:
+   - Inbound webhooks (`POST /api/webhooks/telegram`, `POST /api/webhooks/slack`) with inline Approve/Decline buttons, signed `/approve/:id` links, and rich `/receipt/:id` confirmations.

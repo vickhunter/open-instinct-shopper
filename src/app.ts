@@ -12,11 +12,13 @@ import {
 } from "./connectors/slack.js";
 import { createStripePaymentExecutor } from "./connectors/stripe.js";
 import {
+  answerTelegramCallback,
   buildTelegramApprovalKeyboard,
   cleanTelegramText,
   formatTelegramSearchText,
   notifyTelegramProposal,
   sendTelegramMessage,
+  sendTelegramReceipt,
 } from "./connectors/telegram.js";
 import { ProposalService, type PaymentExecutor } from "./domain/proposals.js";
 import { rankProducts } from "./domain/ranking.js";
@@ -34,6 +36,7 @@ import { renderLandingHtml } from "./ui/landing.js";
 import { renderMerchantHtml } from "./ui/merchant.js";
 import { renderMobileApprovalHtml } from "./ui/mobile-approval.js";
 import { renderOnboardingHtml } from "./ui/onboarding.js";
+import { renderReceiptPage } from "./ui/receipt.js";
 import { renderStorefrontHtml } from "./ui/store.js";
 import { renderWorkspaceHtml } from "./ui/workspace.js";
 
@@ -70,6 +73,7 @@ export function createApp(config: AppConfig) {
       : "stripe_test";
 
   const vault = new CardVault({ mode: stripeMode });
+  const receiptScreenshots = new Map<string, string>();
   const browserAgent = new BrowserAgentManager();
   const e2bSandbox = new E2BSandboxManager(config.e2bApiKey);
   const vmEnabled = config.enableBrowserVm !== false;
@@ -107,6 +111,9 @@ export function createApp(config: AppConfig) {
         fallbackTargetUrl: resolveUrlForVm(proposal.product_url),
       });
       if (vmDone.order_code) {
+        if (vmDone.state.frame_data_url) {
+          receiptScreenshots.set(proposal.id, vmDone.state.frame_data_url);
+        }
         return {
           ...baseResult,
           receipt_id: vmDone.order_code,
@@ -128,6 +135,9 @@ export function createApp(config: AppConfig) {
           vmDone.state.error ?? "Merchant checkout was not confirmed.",
           502
         );
+      }
+      if (vmDone.state.frame_data_url) {
+        receiptScreenshots.set(proposal.id, vmDone.state.frame_data_url);
       }
       return { ...baseResult, payment_mode: "merchant_checkout", receipt_id: vmDone.order_code };
     }
@@ -179,6 +189,13 @@ export function createApp(config: AppConfig) {
     const proposal = proposals.getProposal(id) ?? null;
     const token = c.req.query("token") ?? proposal?.approval_token ?? "";
     return c.html(renderMobileApprovalHtml(proposal, token));
+  });
+  app.get("/receipt/:id", (c) => {
+    const proposal = proposals.getProposal(c.req.param("id"));
+    if (!proposal) {
+      return c.html("<h1>Receipt not found</h1><p><a href=\"/app\">Back to workspace</a></p>", 404);
+    }
+    return c.html(renderReceiptPage(proposal, vault.getSummary(), receiptScreenshots.get(proposal.id)));
   });
   app.get("/merchant", (c) => c.html(renderMerchantHtml()));
 
@@ -723,19 +740,24 @@ export function createApp(config: AppConfig) {
 
       if (action === "approve" && proposalId && token) {
         try {
+          await answerTelegramCallback({
+            botToken: config.telegramBotToken,
+            callbackQueryId: update.callback_query.id,
+            text: "Approving & completing checkout...",
+          });
           const updated = await proposals.approveProposal(
             proposalId,
             token,
             update.callback_query.from?.username ?? "telegram-human",
             paymentExecutor
           );
-          const reply = updated.checkout_url
-            ? `Approved ${updated.title} (€${updated.price_eur.toFixed(2)})\nCheckout: ${updated.checkout_url}`
-            : `Approved ${updated.title} (€${updated.price_eur.toFixed(2)})\nReceipt: ${updated.receipt_id}`;
-          await sendTelegramMessage({
+          await sendTelegramReceipt({
             botToken: config.telegramBotToken,
             chatId,
-            text: reply,
+            proposal: updated,
+            vaultSummary: vault.getSummary(),
+            publicBaseUrl: config.publicBaseUrl,
+            screenshotDataUrl: receiptScreenshots.get(updated.id),
           });
           return c.json({ ok: true, action: "approved", proposal: updated });
         } catch (err) {
@@ -746,6 +768,11 @@ export function createApp(config: AppConfig) {
       }
 
       if (action === "reject" && proposalId) {
+        await answerTelegramCallback({
+          botToken: config.telegramBotToken,
+          callbackQueryId: update.callback_query.id,
+          text: "Proposal declined.",
+        });
         const updated = proposals.rejectProposal(proposalId);
         await sendTelegramMessage({
           botToken: config.telegramBotToken,
@@ -788,7 +815,7 @@ export function createApp(config: AppConfig) {
           botToken: config.telegramBotToken,
           chatId,
           text: `${summary}\n\nReady to buy #1? Tap Approve below:`,
-          replyMarkup: buildTelegramApprovalKeyboard(proposal),
+          replyMarkup: buildTelegramApprovalKeyboard(proposal, config.publicBaseUrl),
         });
         return c.json({ ok: true, proposal, summary });
       }
@@ -810,8 +837,14 @@ export function createApp(config: AppConfig) {
             `telegram:${update.message?.from?.username ?? chatId}`,
             paymentExecutor
           );
-          const reply = `Approved ${updated.title} (€${updated.price_eur.toFixed(2)}). Receipt: ${updated.receipt_id ?? "CONFIRMED"}`;
-          await sendTelegramMessage({ botToken: config.telegramBotToken, chatId, text: reply });
+          await sendTelegramReceipt({
+            botToken: config.telegramBotToken,
+            chatId,
+            proposal: updated,
+            vaultSummary: vault.getSummary(),
+            publicBaseUrl: config.publicBaseUrl,
+            screenshotDataUrl: receiptScreenshots.get(updated.id),
+          });
           return c.json({ ok: true, action: "approved", proposal: updated });
         }
       }
@@ -820,15 +853,26 @@ export function createApp(config: AppConfig) {
       const result = await runShopperAgent(text, llmConfig, buildAgentToolContext("telegram", histKey));
       pushHistory(histKey, text, result.reply);
 
-      await sendTelegramMessage({
-        botToken: config.telegramBotToken,
-        chatId,
-        text: cleanTelegramText(result.reply),
-        replyMarkup:
-          result.proposal && result.proposal.status === "pending_approval"
-            ? buildTelegramApprovalKeyboard(result.proposal, config.publicBaseUrl)
-            : undefined,
-      });
+      if (result.proposal?.status === "completed") {
+        await sendTelegramReceipt({
+          botToken: config.telegramBotToken,
+          chatId,
+          proposal: result.proposal,
+          vaultSummary: vault.getSummary(),
+          publicBaseUrl: config.publicBaseUrl,
+          screenshotDataUrl: receiptScreenshots.get(result.proposal.id),
+        });
+      } else {
+        await sendTelegramMessage({
+          botToken: config.telegramBotToken,
+          chatId,
+          text: cleanTelegramText(result.reply),
+          replyMarkup:
+            result.proposal && result.proposal.status === "pending_approval"
+              ? buildTelegramApprovalKeyboard(result.proposal, config.publicBaseUrl)
+              : undefined,
+        });
+      }
       return c.json({ ok: true, result });
     }
 
