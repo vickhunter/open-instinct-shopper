@@ -369,4 +369,17 @@ export class BrowserAgentManager {
       return { state: this.getState() };
     }
   }
+
+  /** Escape hatch: immediately close any open browser handles and seal the run. */
+  async stopActiveRun(): Promise<BrowserRunState> {
+    for (const [id, handle] of this.activeHandles.entries()) {
+      await handle.browser.close().catch(() => {});
+      this.activeHandles.delete(id);
+    }
+    this.emit(
+      { status: "idle", proposal_id: undefined, error: undefined },
+      { action: "STOPPED", detail: "Human stopped active browser run; Card Vault remains sealed." }
+    );
+    return this.getState();
+  }
 }

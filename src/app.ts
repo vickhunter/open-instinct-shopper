@@ -28,7 +28,11 @@ import {
 } from "./domain/types.js";
 import { CardVault } from "./domain/vault.js";
 import { handleMcpRpc } from "./mcp/server.js";
+import { renderComparisonHtml } from "./ui/comparison.js";
 import { renderLandingHtml } from "./ui/landing.js";
+import { renderMerchantHtml } from "./ui/merchant.js";
+import { renderMobileApprovalHtml } from "./ui/mobile-approval.js";
+import { renderOnboardingHtml } from "./ui/onboarding.js";
 import { renderStorefrontHtml } from "./ui/store.js";
 import { renderWorkspaceHtml } from "./ui/workspace.js";
 
@@ -145,9 +149,25 @@ export function createApp(config: AppConfig) {
     };
   }
 
-  // Production Landing Page (/) & Live Agent Workspace (/app)
+  // All 6 Design Screens: Landing (/), Workspace (/app), Comparison (/compare),
+  // Onboarding (/setup), Mobile Approval Sheet (/approve/:id), Merchant Control Plane (/merchant)
   app.get("/", (c) => c.html(renderLandingHtml()));
   app.get("/app", (c) => c.html(renderWorkspaceHtml()));
+  app.get("/compare", (c) => c.html(renderComparisonHtml()));
+  app.get("/setup", (c) => c.html(renderOnboardingHtml()));
+  app.get("/approve/:id", (c) => {
+    const id = c.req.param("id");
+    const proposal = proposals.getProposal(id) ?? null;
+    const token = c.req.query("token") ?? proposal?.approval_token ?? "";
+    return c.html(renderMobileApprovalHtml(proposal, token));
+  });
+  app.get("/merchant", (c) => c.html(renderMerchantHtml()));
+
+  // Escape hatch: Stop active browser agent run immediately
+  app.post("/api/vm/stop", async (c) => {
+    const state = await browserAgent.stopActiveRun();
+    return c.json({ ok: true, state });
+  });
 
   // Built-in €1.00 H-FARM Roastery Storefront (zero example.com links)
   app.get("/store/espresso-pass", (c) =>

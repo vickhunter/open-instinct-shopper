@@ -1,761 +1,651 @@
 import { renderAvatarClientScript } from "./avatar.js";
+import { DESIGN_FONTS_LINK, SHARED_TOKENS_CSS } from "./theme.js";
 
+/**
+ * 02 — Live Shopping Workspace (Frame kNi_2m3yQ2)
+ * Operational control room: live browser computer, evidence timeline,
+ * butter-yellow payment boundary (Hold to approve / Decline), active boundaries,
+ * 90-day price evidence sparkline, and Approval vs YOLO Auto-Spend policy.
+ */
 export function renderWorkspaceHtml(): string {
-  return `<!DOCTYPE html>
+  return `<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Workspace · Open Instinct</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Open Instinct — Live Shopping Workspace</title>
+  ${DESIGN_FONTS_LINK}
   <style>
-    :root {
-      --bg: #FAF9F6;
-      --surface: #FFFFFF;
-      --ink: #141413;
-      --muted: #57534E;
-      --border: #E6E2DA;
-      --blue: #2563EB;
-      --green: #149E63;
-      --amber: #A16207;
-      --red: #C82333;
-      --chrome: #101216;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--ink);
-      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    a { color: inherit; text-decoration: none; }
-    :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-
-    /* Top bar */
-    .topbar {
-      height: 56px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 0 18px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-shrink: 0;
-      gap: 12px;
-    }
-    .brand {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      font-weight: 700;
-      font-size: 15px;
-      letter-spacing: -0.02em;
-    }
-    .brand-squircle {
-      width: 30px;
-      height: 30px;
-      border-radius: 9px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .status-pills {
-      display: flex;
-      gap: 7px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .pill {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 11px;
-      padding: 4px 9px;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--muted);
-    }
-    .pill.live {
-      background: #E9F7F0;
-      border-color: #B4E6CE;
-      color: #0E7A4B;
-    }
-
-    /* 3-pane workspace */
-    .workspace {
-      flex: 1;
+    ${SHARED_TOKENS_CSS}
+    body { overflow-x: hidden; }
+    .ws-grid {
       display: grid;
-      grid-template-columns: 376px 1fr 316px;
-      min-height: 0;
+      grid-template-columns: 310px minmax(0, 1fr) 350px;
+      min-height: calc(100vh - 60px);
     }
-
-    /* Left: Agent persona + Chat & Channels */
-    .pane-left {
-      background: var(--surface);
+    .rail-left, .rail-right {
+      padding: 16px;
       border-right: 1px solid var(--border);
+      background: var(--paper);
       display: flex;
       flex-direction: column;
-      min-height: 0;
+      gap: 12px;
+      overflow-y: auto;
+      max-height: calc(100vh - 60px);
     }
-    .agent-header {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
+    .rail-right { border-right: 0; border-left: 1px solid var(--border); }
+    .center-stage {
+      padding: 16px 20px;
+      background: var(--paper);
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      background: #FCFBF8;
-    }
-    .agent-id {
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      flex-direction: column;
+      gap: 14px;
       min-width: 0;
     }
-    .agent-avatar-box {
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .pip-card {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pip-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .pip-id { display: flex; align-items: center; gap: 10px; }
+    .pip-avatar-slot {
       width: 44px;
       height: 44px;
-      border-radius: 13px;
-      background: var(--surface);
+      border-radius: 12px;
+      background: var(--paper);
       border: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
     }
-    .agent-name {
-      font-size: 14.5px;
-      font-weight: 700;
-      line-height: 1.2;
-    }
-    .agent-mood {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 11px;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-    .avatar-drawer {
-      display: none;
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      background: #F4F1EA;
-    }
-    .avatar-drawer.open { display: block; }
-    .drawer-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-    .swatch {
-      width: 24px;
-      height: 24px;
+    .trait-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .trait {
+      padding: 3px 9px;
       border-radius: 999px;
-      border: 2px solid transparent;
-      cursor: pointer;
-      padding: 0;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+    }
+    .trait.on { background: #FDECE6; border-color: #F6C5B5; color: var(--terracotta-dark); }
+
+    .drawer {
+      display: none;
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      margin-top: 4px;
+    }
+    .drawer.open { display: block; }
+    .swatch-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 8px; }
+    .swatch {
+      width: 24px; height: 24px; border-radius: 999px; border: 2px solid transparent; cursor: pointer;
     }
     .swatch.active { border-color: var(--ink); }
     .mini-chip {
-      padding: 4px 8px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
+      padding: 4px 8px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface);
+      font-size: 11px; font-weight: 600; cursor: pointer; color: var(--muted);
     }
-    .mini-chip.active {
-      background: var(--ink);
-      color: #FFFFFF;
-      border-color: var(--ink);
-    }
+    .mini-chip.active { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
 
-    .channel-tabs {
-      display: flex;
-      border-bottom: 1px solid var(--border);
-      padding: 8px 12px 0;
+    .seg-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
       gap: 4px;
-    }
-    .tab {
-      padding: 8px 11px;
-      font-size: 12.5px;
-      font-weight: 600;
-      color: var(--muted);
-      border: none;
-      background: transparent;
-      border-bottom: 2px solid transparent;
-      cursor: pointer;
-      font-family: inherit;
-    }
-    .tab.active {
-      color: var(--ink);
-      border-bottom-color: var(--ink);
-    }
-    .chat-feed {
-      flex: 1;
-      overflow-y: auto;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .msg-row {
-      display: flex;
-      gap: 8px;
-      align-items: flex-start;
-    }
-    .msg-row.user { justify-content: flex-end; }
-    .msg-avatar {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      margin-top: 2px;
-    }
-    .bubble {
-      padding: 11px 13px;
-      border-radius: 12px;
-      font-size: 13px;
-      line-height: 1.5;
-      max-width: 92%;
-    }
-    .bubble.user {
-      background: var(--ink);
-      color: #FFFFFF;
-      border-bottom-right-radius: 4px;
-    }
-    .bubble.agent {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-bottom-left-radius: 4px;
-      flex: 1;
-    }
-    .prod-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 11px;
-      margin-top: 8px;
+      padding: 3px;
     }
-    .prod-card.sponsored {
-      border-color: #E8C77C;
-      background: #FFFDF6;
+    .seg-3 button {
+      border: 0; background: transparent; padding: 6px 4px; border-radius: 7px;
+      font-size: 11.5px; font-weight: 600; color: var(--muted); cursor: pointer;
     }
-    .prod-head {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      align-items: baseline;
-    }
-    .prod-title { font-weight: 700; font-size: 13px; }
-    .prod-price { font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 13px; }
-    .prod-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      margin: 6px 0 8px;
-    }
-    .tag {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 10.5px;
-      padding: 2px 7px;
-      border-radius: 5px;
-      background: #EFECE6;
-      color: #44403C;
-    }
-    .tag.score { background: #EBF2FF; color: #1D4ED8; }
-    .tag.sponsored { background: #FEF3C7; color: #92400E; }
-    .tag.deal { background: #E9F7F0; color: #0E7A4B; }
-    .tag.fair { background: #F1EFEA; color: #44403C; }
-    .tag.overpriced { background: #FEE2E2; color: #B91C1C; }
+    .seg-3 button.active { background: var(--ink); color: #FFFFFF; }
 
-    .prod-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-    .btn {
-      padding: 7px 11px;
-      border-radius: 7px;
-      border: 1px solid transparent;
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .btn-primary { background: var(--blue); color: #FFFFFF; }
-    .btn-primary:hover { background: #1D4ED8; }
-    .btn-dark { background: var(--ink); color: #FFFFFF; }
-    .btn-ghost { background: var(--surface); border-color: var(--border); color: var(--ink); }
-    .btn-ghost:hover { border-color: #B8B2A6; }
-    .btn-danger { background: #FEE2E2; color: var(--red); border-color: #FECACA; }
-
-    .quick-prompts {
-      padding: 8px 12px;
-      border-top: 1px solid var(--border);
+    .chat-box {
       display: flex;
       gap: 6px;
-      flex-wrap: wrap;
-      background: #FCFBF8;
+      margin-top: 8px;
     }
-    .qchip {
+    .chat-box input {
+      flex: 1;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      background: var(--paper);
+    }
+    .intent-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .intent-btn {
+      padding: 8px 9px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
       font-size: 11.5px;
       font-weight: 600;
-      padding: 6px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--ink);
+      text-align: left;
       cursor: pointer;
+      color: var(--ink);
+      text-decoration: none;
+      display: block;
     }
-    .qchip:hover { border-color: var(--ink); }
-    .chat-input {
-      padding: 10px 12px;
-      border-top: 1px solid var(--border);
+    .intent-btn:hover { background: var(--surface-soft); }
+    .intent-btn.primary {
+      grid-column: 1 / -1;
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #FFFFFF;
+    }
+    .intent-btn.primary:hover { background: #2A2623; }
+
+    .readout-feed {
       display: flex;
+      flex-direction: column;
       gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .msg-bubble {
+      padding: 9px 11px;
+      border-radius: 11px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      border: 1px solid var(--border);
       background: var(--surface);
     }
-    .chat-input input {
-      flex: 1;
-      padding: 9px 12px;
+    .msg-bubble.user {
+      background: var(--ink);
+      border-color: var(--ink);
+      color: #FFFFFF;
+      align-self: flex-end;
+    }
+    .prod-mini {
+      margin-top: 8px;
+      padding: 8px;
+      border-radius: 9px;
+      background: var(--paper);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      font-family: inherit;
-      font-size: 13px;
-      background: var(--bg);
     }
+    .prod-mini.sponsored { background: #FFFBF0; border-color: var(--butter-border); }
 
-    /* Center: Live Agent Computer (Real Playwright Chromium VM) */
-    .pane-center {
-      background: var(--chrome);
-      color: #F4F5F7;
+    .kv-row {
       display: flex;
-      flex-direction: column;
-      min-height: 0;
-      padding: 14px;
-      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
     }
-    .vm-chrome {
-      flex: 1;
-      background: #141821;
-      border: 1px solid #262C3B;
-      border-radius: 12px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-    }
-    .vm-toolbar {
-      height: 40px;
-      padding: 0 12px;
-      background: #181D27;
-      border-bottom: 1px solid #262C3B;
+    .kv-row:last-child { border-bottom: 0; }
+    .kv-row span { color: var(--muted); }
+    .kv-row strong { font-family: 'IBM Plex Mono', monospace; font-size: 11.5px; }
+
+    /* Center Stage */
+    .run-head {
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .run-head h1 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 24px;
+      font-weight: 600;
+      margin: 0;
+      display: inline-flex;
+      align-items: baseline;
       gap: 10px;
-      flex-shrink: 0;
+    }
+    .vm-shell {
+      background: var(--vm-bg);
+      border: 1px solid var(--vm-border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(20,18,16,0.12);
+    }
+    .vm-bar {
+      height: 38px;
+      background: var(--vm-chrome);
+      border-bottom: 1px solid var(--vm-border);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
     }
     .vm-dots { display: flex; gap: 6px; }
-    .vm-dots span { width: 9px; height: 9px; border-radius: 50%; background: #333B4D; }
-    .vm-url-bar {
+    .vm-dots span { width: 9px; height: 9px; border-radius: 999px; background: #3D3833; }
+    .vm-url {
       flex: 1;
-      background: #0F1219;
-      border: 1px solid #262C3B;
-      border-radius: 6px;
-      padding: 4px 10px;
+      text-align: center;
       font-family: 'IBM Plex Mono', monospace;
       font-size: 11.5px;
-      color: #B4BECE;
+      color: #B4ACA2;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .vm-status {
+    .vm-status-pill {
       font-family: 'IBM Plex Mono', monospace;
-      font-size: 10.5px;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: #232A38;
-      color: #B8C2D4;
+      font-size: 10px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #2A2622;
+      color: #D7D0C6;
     }
-    .vm-status.running { background: #1B335C; color: #93C5FD; }
-    .vm-status.paused { background: #4A3408; color: #FCD34D; }
-    .vm-status.done { background: #113C2A; color: #6EE7B7; }
+    .vm-status-pill.paused { background: var(--butter); color: var(--butter-ink); }
+    .vm-status-pill.done { background: var(--mint); color: var(--mint-ink); }
+    .vm-status-pill.running { background: var(--blue-soft); color: var(--blue-ink); }
 
     .vm-viewport {
-      flex: 1;
       position: relative;
+      background: #141312;
+      min-height: 410px;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #0B0D12;
-      overflow: hidden;
-      min-height: 0;
     }
-    .vm-viewport img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      display: block;
-    }
+    .vm-viewport img { width: 100%; height: auto; display: block; }
     .vm-empty {
       text-align: center;
-      max-width: 410px;
-      padding: 24px;
+      padding: 40px 24px;
+      max-width: 440px;
+      color: #D9D3C8;
     }
-    .vm-empty-avatar {
-      margin: 0 auto 14px;
-      width: 72px;
-      height: 72px;
-      border-radius: 20px;
-      background: #1A202D;
-      border: 1px solid #2A3244;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+    .vm-empty h2 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 22px;
+      margin: 12px 0 8px;
+      color: #FFFFFF;
     }
-    .vm-empty h3 { margin: 0 0 8px; font-size: 17px; color: #FFFFFF; }
-    .vm-empty p { margin: 0 0 18px; font-size: 13px; color: #9BA5B8; line-height: 1.55; }
+    .vm-empty p { font-size: 13px; color: #A69E93; line-height: 1.5; margin: 0 0 18px; }
 
-    .vm-approval-bar {
+    .vm-boundary-bar {
       display: none;
+      background: var(--butter);
+      border-top: 1px solid var(--butter-border);
       padding: 12px 16px;
-      background: #1A2336;
-      border-top: 1px solid #35528A;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
     }
-    .vm-approval-bar.show { display: flex; }
+    .vm-boundary-bar.show { display: flex; }
 
-    .vm-log {
-      height: 136px;
-      background: #0E1118;
-      border: 1px solid #222836;
+    .timeline-box {
+      background: var(--vm-bg);
+      border: 1px solid var(--vm-border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      color: #E7E2D8;
+    }
+    .tl-head {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 10px;
+      color: #8F877D;
+      letter-spacing: 0.06em;
+    }
+    .tl-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 155px;
+      overflow-y: auto;
+    }
+    .tl-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #262320;
+      font-size: 12.5px;
+    }
+    .tl-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .tl-sub { display: block; font-family: 'IBM Plex Mono', monospace; font-size: 10.5px; color: #8F877D; margin-top: 2px; }
+    .tl-state { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: #6EE7B7; white-space: nowrap; }
+
+    /* Right Rail: Butter-Yellow Approval Receipt + Dark Vault + Spend Policy + 90d Sparkline */
+    .approval-card {
+      display: none;
+      background: var(--butter);
+      border: 1.5px solid var(--butter-border);
+      border-radius: 15px;
+      padding: 15px;
+    }
+    .approval-card.show { display: block; }
+    .approval-card h3 {
+      font-family: 'Fraunces', Georgia, serif;
+      font-size: 20px;
+      line-height: 1.12;
+      margin: 8px 0 10px;
+    }
+    .approval-table {
+      background: rgba(255,255,255,0.88);
+      border: 1px solid var(--butter-border);
       border-radius: 10px;
-      padding: 10px 12px;
-      overflow-y: auto;
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 11.5px;
-      color: #A9B4C7;
-      flex-shrink: 0;
+      padding: 8px 11px;
+      margin-bottom: 8px;
     }
-    .log-line { margin-bottom: 5px; line-height: 1.45; }
-    .log-act { color: #7DAEFF; font-weight: 600; }
+    .hold-btn {
+      position: relative;
+      overflow: hidden;
+      flex: 1;
+      background: var(--terracotta);
+      color: #FFFFFF;
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      user-select: none;
+    }
+    .hold-btn .hold-fill {
+      position: absolute;
+      inset: 0;
+      width: 0%;
+      background: rgba(20, 18, 16, 0.25);
+      transition: width 0.05s linear;
+      pointer-events: none;
+    }
+    .hold-btn span { position: relative; z-index: 1; }
 
-    /* Right: Card Vault & Approvals */
-    .pane-right {
-      background: var(--surface);
-      border-left: 1px solid var(--border);
-      padding: 16px;
-      overflow-y: auto;
-    }
-    .sec-title {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--muted);
-      margin: 0 0 10px;
-    }
-    .card-visual {
-      background: #14171F;
+    .vault-card {
+      background: linear-gradient(135deg, #211E1B 0%, #141210 100%);
       color: #FFFFFF;
       border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 14px;
-      border: 1px solid #262C3B;
+      padding: 15px;
     }
-    .card-top {
-      display: flex;
-      justify-content: space-between;
+    .vault-num {
       font-family: 'IBM Plex Mono', monospace;
-      font-size: 10.5px;
-      color: #9DA7BA;
-    }
-    .card-num {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 16px;
+      font-size: 15px;
       letter-spacing: 0.08em;
-      margin: 18px 0 14px;
+      margin: 14px 0 12px;
     }
-    .card-bot {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11.5px;
-      color: #D0D6E2;
-    }
-    .vault-stats {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-bottom: 16px;
-    }
-    .policy-box {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 11px;
-      margin-bottom: 14px;
-    }
-    .policy-box.yolo {
-      border-color: #F59E0B;
-      background: #FFFBEB;
-    }
-    .seg {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 3px;
-      margin-top: 6px;
-    }
-    .seg button {
-      border: 0;
-      background: transparent;
-      padding: 6px 8px;
-      border-radius: 7px;
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      cursor: pointer;
-    }
-    .seg button.active {
-      background: var(--ink);
-      color: #FFFFFF;
-    }
-    .seg button.active.yolo-btn {
-      background: #D97706;
-      color: #FFFFFF;
-    }
-    .policy-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      margin-top: 8px;
-    }
-    .policy-row label {
-      display: block;
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 9.5px;
-      color: var(--muted);
-      text-transform: uppercase;
-      margin-bottom: 3px;
-    }
-    .policy-row select,
-    .policy-row input {
-      width: 100%;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      border-radius: 8px;
-      padding: 6px 8px;
-      font-size: 12px;
-      font-family: inherit;
-    }
-    .cap-bar {
-      height: 6px;
-      border-radius: 999px;
-      background: #E6E2DA;
-      overflow: hidden;
-      margin-top: 8px;
-    }
-    .cap-fill {
-      height: 100%;
-      background: var(--blue);
-      transition: width 0.25s ease;
-    }
-    .cap-fill.warn { background: #D97706; }
-    .cap-fill.full { background: var(--red); }
-    .vstat {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-    }
-    .vstat-l { font-family: 'IBM Plex Mono', monospace; font-size: 10px; color: var(--muted); }
-    .vstat-v { font-size: 18px; font-weight: 700; margin-top: 3px; }
-    .prop-box {
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 12px;
-      margin-bottom: 10px;
-      background: var(--bg);
-      font-size: 12.5px;
-    }
-    .prop-box.completed { background: #E9F7F0; border-color: #B4E6CE; }
-    .vault-form {
-      display: none;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 12px;
-      margin-bottom: 14px;
-    }
+    .vault-form { display: none; margin-top: 10px; }
     .vault-form.open { display: block; }
     .vault-form input {
-      width: 100%;
-      padding: 7px 9px;
-      margin: 4px 0 8px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      font-size: 12.5px;
+      width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px;
+      font-size: 12px; margin-bottom: 6px; background: var(--surface);
     }
 
-    @media (max-width: 1080px) {
-      body { height: auto; overflow: auto; }
-      .workspace { grid-template-columns: 1fr; }
-      .pane-center { min-height: 520px; }
-      .status-pills { display: none; }
+    .policy-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .policy-card.yolo { background: #FFFBEB; border-color: #F59E0B; }
+    .seg-2 {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: var(--paper); border: 1px solid var(--border); border-radius: 9px; padding: 3px; margin-top: 8px;
+    }
+    .seg-2 button {
+      border: 0; background: transparent; padding: 6px; border-radius: 7px; font-size: 11px; font-weight: 700; color: var(--muted); cursor: pointer;
+    }
+    .seg-2 button.active { background: var(--ink); color: #FFFFFF; }
+    .seg-2 button.active.yolo-btn { background: #D97706; color: #FFFFFF; }
+    .pol-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+    .pol-grid select, .pol-grid input {
+      width: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 12px; background: var(--surface);
+    }
+    .cap-bar { height: 6px; border-radius: 999px; background: #E6E0D4; overflow: hidden; margin-top: 8px; }
+    .cap-fill { height: 100%; background: var(--mint-ink); transition: width 0.25s ease; }
+    .cap-fill.warn { background: #D97706; }
+    .cap-fill.full { background: var(--danger); }
+
+    .metric-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metric-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+    .metric-val { font-size: 17px; font-weight: 700; margin-top: 4px; }
+
+    .prop-item {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 10px 11px; font-size: 12px; margin-bottom: 8px;
+    }
+    .prop-item.completed { border-color: var(--mint-border); background: #F5FCF8; }
+
+    @media (max-width: 1120px) {
+      .ws-grid { grid-template-columns: 1fr; }
+      .rail-left, .rail-right { max-height: none; border: 0; border-bottom: 1px solid var(--border); }
     }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <a href="/" class="brand">
-      <span class="brand-squircle" id="top-avatar"></span>
+  <header class="oi-nav">
+    <a class="oi-brand" href="/">
+      <span class="oi-brand-mark" id="nav-pip"></span>
       <span>Open Instinct</span>
     </a>
-    <div class="status-pills" id="top-pills">
-      <span class="pill live">Chromium VM Ready</span>
-      <span class="pill">Loading connectors...</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap" id="top-pills">
+      <span class="oi-pill mint">system healthy</span>
+      <span class="oi-pill">loading connectors</span>
     </div>
-    <div style="display:flex;gap:8px;align-items:center">
-      <a href="/store/espresso-pass" target="_blank" rel="noopener" class="btn btn-ghost">€1.00 Store</a>
-      <a href="/" class="btn btn-ghost">Home</a>
+    <div style="display:flex;align-items:center;gap:8px">
+      <a href="/compare" class="oi-btn oi-btn-paper oi-btn-sm">Compare</a>
+      <a href="/merchant" class="oi-btn oi-btn-paper oi-btn-sm">Merchant</a>
+      <a href="/store/espresso-pass" target="_blank" rel="noopener" class="oi-btn oi-btn-paper oi-btn-sm">€1 store</a>
+      <button type="button" class="oi-btn oi-btn-dark oi-btn-sm" onclick="triggerOneEuroDemo()">New run</button>
     </div>
-  </div>
+  </header>
 
-  <div class="workspace">
-    <!-- LEFT: Shopper Persona + Chat & Channels -->
-    <section class="pane-left">
-      <div class="agent-header">
-        <div class="agent-id">
-          <div class="agent-avatar-box" id="header-avatar"></div>
-          <div>
-            <div class="agent-name" id="header-name">Pip</div>
-            <div class="agent-mood" id="header-mood">Ready to shop</div>
+  <main class="ws-grid">
+    <!-- LEFT RAIL -->
+    <aside class="rail-left">
+      <div class="card pip-card">
+        <div class="pip-row">
+          <div class="pip-id">
+            <div class="pip-avatar-slot" id="header-avatar"></div>
+            <div>
+              <div style="font-weight:700;font-size:15px" id="header-name">Pip</div>
+              <div class="mono-label" id="header-mood" style="font-size:10px;color:var(--mint-ink)">READY · STANDING BY</div>
+            </div>
           </div>
+          <button type="button" class="oi-btn oi-btn-paper oi-btn-sm" onclick="toggleAvatarDrawer()">Customize</button>
         </div>
-        <button type="button" class="btn btn-ghost" onclick="toggleAvatarDrawer()">Customize</button>
+        <div class="trait-row">
+          <span class="trait on">Focused</span>
+          <span class="trait">Curious</span>
+          <span class="trait">Careful</span>
+        </div>
+        <div class="drawer" id="avatar-drawer">
+          <div class="mono-label">Name</div>
+          <input id="ws-name" value="Pip" style="width:100%;margin:4px 0 8px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;font-size:12px" />
+          <div class="mono-label">Colorway</div>
+          <div class="swatch-row" id="ws-swatches"></div>
+          <div class="mono-label">Silhouette</div>
+          <div class="swatch-row" id="ws-shapes"></div>
+          <div class="mono-label">Accessory</div>
+          <div class="swatch-row" id="ws-accs"></div>
+        </div>
       </div>
 
-      <div class="avatar-drawer" id="avatar-drawer">
-        <div class="drawer-row" id="ws-swatches"></div>
-        <div class="drawer-row" id="ws-shapes"></div>
-        <div class="drawer-row" id="ws-accs"></div>
+      <div>
+        <div class="mono-label" style="margin-bottom:6px">Channel</div>
+        <div class="seg-3">
+          <button type="button" class="tab active" data-ch="web">Web</button>
+          <button type="button" class="tab" data-ch="slack">Slack</button>
+          <button type="button" class="tab" data-ch="telegram">Telegram</button>
+        </div>
       </div>
 
-      <div class="channel-tabs">
-        <button class="tab active" data-ch="web">Web Chat</button>
-        <button class="tab" data-ch="slack">Slack #shopping</button>
-        <button class="tab" data-ch="telegram">Telegram Bot</button>
+      <div class="card">
+        <div class="mono-label">Task</div>
+        <p style="font-size:12.5px;line-height:1.45;margin:6px 0 0;color:var(--ink)" id="active-task-text">
+          Buy the €1.00 H-FARM Espresso Pass if it is a fair price. Stop before payment.
+        </p>
+        <form class="chat-box" id="chat-form">
+          <input id="chat-text" type="text" placeholder="Message your personal shopper..." autocomplete="off" />
+          <button class="oi-btn oi-btn-dark oi-btn-sm" type="submit" aria-label="Send">Go</button>
+        </form>
       </div>
-      <div class="chat-feed" id="chat-feed"></div>
-      <div class="quick-prompts">
-        <button class="qchip" data-cmd="Buy me the €1.00 H-FARM Espresso Pass">Buy €1.00 Espresso Pass</button>
-        <button class="qchip" data-cmd="Find specialty coffee under €25">Coffee ≤ €25</button>
-        <button class="qchip" data-cmd="Open https://vibesales.tech in the sandbox">Browse vibesales.tech</button>
-      </div>
-      <form class="chat-input" id="chat-form">
-        <input id="chat-text" type="text" placeholder="Message your personal shopper..." autocomplete="off" />
-        <button class="btn btn-dark" type="submit">Send</button>
-      </form>
-    </section>
 
-    <!-- CENTER: Live Agent Computer (Real Playwright Chromium VM) -->
-    <section class="pane-center">
-      <div class="vm-chrome">
-        <div class="vm-toolbar">
+      <div>
+        <div class="mono-label">Quick intents</div>
+        <div class="intent-grid">
+          <button type="button" class="intent-btn primary qchip" data-cmd="Buy me the €1.00 H-FARM Espresso Pass">Buy €1.00 Espresso Pass</button>
+          <button type="button" class="intent-btn qchip" data-cmd="Find specialty coffee under €25">Coffee ≤ €25</button>
+          <a href="/compare" class="intent-btn">Compare local gifts</a>
+          <button type="button" class="intent-btn qchip" data-cmd="Check my remaining budget">Check budget</button>
+          <button type="button" class="intent-btn qchip" data-cmd="Open https://vibesales.tech in the sandbox">Browse vibesales.tech</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="mono-label" style="margin-bottom:8px">Pip's readout</div>
+        <div class="readout-feed" id="chat-feed"></div>
+      </div>
+
+      <div class="card">
+        <div class="mono-label" style="margin-bottom:6px">Active boundaries</div>
+        <div class="kv-row"><span>Per-order cap</span><strong id="ab-order">€25.00</strong></div>
+        <div class="kv-row"><span>Payment autonomy</span><strong id="ab-mode">approval only</strong></div>
+        <div class="kv-row"><span>Data boundary</span><strong>card vault sealed</strong></div>
+        <div class="kv-row"><span>Evidence required</span><strong>90d price history</strong></div>
+      </div>
+    </aside>
+
+    <!-- CENTER STAGE: BROWSER COMPUTER + EVIDENCE TIMELINE -->
+    <section class="center-stage">
+      <div class="run-head">
+        <h1>
+          <span>Live shopping run</span>
+          <span class="mono-label" id="run-meta">RUN LIVE · ISOLATED SANDBOX</span>
+        </h1>
+        <div style="display:flex;gap:8px;align-items:center">
+          <a href="/store/espresso-pass" target="_blank" rel="noopener" class="oi-btn oi-btn-paper oi-btn-sm">Take control</a>
+          <button type="button" class="oi-btn oi-btn-danger oi-btn-sm" onclick="stopAgentRun()">Stop agent</button>
+        </div>
+      </div>
+
+      <div class="vm-shell">
+        <div class="vm-bar">
           <div class="vm-dots"><span></span><span></span><span></span></div>
-          <div class="vm-url-bar" id="vm-url">about:blank · Isolated Chromium VM</div>
-          <div class="vm-status" id="vm-status">IDLE</div>
+          <div class="vm-url" id="vm-url">about:blank · isolated chromium vm</div>
+          <span class="vm-status-pill" id="vm-status">IDLE</span>
         </div>
         <div class="vm-viewport" id="vm-viewport">
           <div class="vm-empty">
-            <div class="vm-empty-avatar" id="empty-vm-avatar"></div>
-            <h3>Isolated Agent Browser VM</h3>
-            <p>
-              Click <strong>"Buy €1.00 Espresso Pass"</strong> on the left to watch Playwright Chromium open the storefront, fill checkout, and pause for your Vault approval in real time.
-            </p>
-            <button class="btn btn-primary" onclick="triggerOneEuroDemo()">Run €1.00 Live Browser Checkout</button>
+            <div id="empty-vm-avatar" style="display:inline-flex"></div>
+            <h2>Isolated Agent Browser VM</h2>
+            <p>Click <strong>Buy €1.00 Espresso Pass</strong> to watch Pip open Caffè H-FARM Roastery, verify the 90-day price baseline, fill checkout details, and pause at the payment boundary.</p>
+            <button type="button" class="oi-btn oi-btn-orange" onclick="triggerOneEuroDemo()">Run €1.00 live demo</button>
           </div>
         </div>
-        <div class="vm-approval-bar" id="vm-approval-bar">
+        <div class="vm-boundary-bar" id="vm-approval-bar">
           <div>
-            <div style="font-size:13px;font-weight:600;color:#FFFFFF" id="vm-approval-title">Awaiting Human Approval</div>
-            <div style="font-size:11.5px;color:#A8B6CE" id="vm-approval-sub">Unlock card •••• 4242 to complete payment in the live browser</div>
+            <div style="font-size:13px;font-weight:700;color:var(--ink)" id="vm-approval-title">Checkout paused before card entry</div>
+            <div class="mono-label" style="font-size:10px;color:var(--butter-ink);margin-top:2px">EXPLICIT HUMAN APPROVAL REQUIRED · PAYMENT BOUNDARY</div>
           </div>
           <div style="display:flex;gap:8px">
-            <button class="btn btn-primary" id="vm-approve-btn">Approve &amp; Pay</button>
-            <button class="btn btn-danger" id="vm-reject-btn">Reject</button>
+            <button type="button" class="oi-btn oi-btn-orange oi-btn-sm" id="vm-approve-btn">Approve &amp; Pay</button>
+            <button type="button" class="oi-btn oi-btn-paper oi-btn-sm" id="vm-reject-btn">Decline</button>
           </div>
         </div>
       </div>
 
-      <div class="vm-log" id="vm-log">
-        <div class="log-line"><span class="log-act">[SYSTEM]</span> Live Chromium VM stream connected. Waiting for task...</div>
+      <div class="timeline-box">
+        <div class="tl-head">
+          <span>RUN TIMELINE</span>
+          <span>BROWSER · TOOLS · EVIDENCE</span>
+        </div>
+        <div class="tl-list" id="vm-log">
+          <div class="tl-row">
+            <div>Live browser sandbox connected<span class="tl-sub">system · ready for task</span></div>
+            <span class="tl-state">READY</span>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- RIGHT: Card Vault & Approvals -->
-    <aside class="pane-right">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-        <div class="sec-title" style="margin:0">Card Vault (BL-1 · BL-2)</div>
-        <button class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="toggleVaultForm()">Edit Card</button>
+    <!-- RIGHT RAIL: PAYMENT BOUNDARY + VAULT + SPEND POLICY + EVIDENCE SPARKLINE -->
+    <aside class="rail-right">
+      <div class="approval-card" id="right-approval-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <span class="oi-pill butter" style="font-size:9.5px">APPROVAL REQUIRED</span>
+          <span class="mono-label" style="font-size:9.5px;color:var(--butter-ink)">single-use payment lock</span>
+        </div>
+        <h3 id="ra-title">Buy the H-FARM Espresso Pass?</h3>
+        <div class="approval-table">
+          <div class="kv-row"><span>Final total</span><strong id="ra-total">€1.00</strong></div>
+          <div class="kv-row"><span>Card</span><strong id="ra-card">vault •••• 4242</strong></div>
+          <div class="kv-row"><span>Merchant</span><strong id="ra-merchant">Caffè H-FARM</strong></div>
+        </div>
+        <div class="mono-label" style="font-size:9.5px;color:var(--butter-ink);line-height:1.45;margin-bottom:8px" id="ra-meta">
+          PII SHARED: NAME + EMAIL · SUBTOTAL €1.00 + €0.00 FEES
+        </div>
+        <p style="font-size:11.5px;line-height:1.4;color:var(--butter-ink);margin:0 0 10px" id="ra-note">
+          Approving unlocks card •••• 4242 once for this exact checkout. Neither the LLM nor external MCP tools can self-approve.
+        </p>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" class="hold-btn" id="hold-approve-btn" title="Hold or click to approve exact payment">
+            <div class="hold-fill" id="hold-fill"></div>
+            <span id="hold-label">Hold to approve</span>
+          </button>
+          <button type="button" class="oi-btn oi-btn-paper oi-btn-sm" id="ra-decline-btn">Decline</button>
+        </div>
+        <div style="margin-top:8px;text-align:right">
+          <a id="ra-mobile-link" href="/app" target="_blank" rel="noopener" class="mono-label" style="text-decoration:underline;color:var(--butter-ink)">Open mobile approval sheet</a>
+        </div>
       </div>
 
-      <div class="card-visual">
-        <div class="card-top">
-          <span id="vault-mode">SANDBOX VAULT</span>
-          <span id="vault-brand">VISA</span>
+      <div class="vault-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span class="mono-label" style="color:#B4ACA2" id="vault-mode">SANDBOX VAULT</span>
+          <span class="oi-pill butter" style="font-size:9.5px" id="vault-lock-pill">Locked</span>
         </div>
-        <div class="card-num" id="vault-pan">•••• •••• •••• 4242</div>
-        <div class="card-bot">
+        <div class="vault-num" id="vault-pan">•••• •••• •••• 4242</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#D7D0C6">
           <span id="vault-holder">VICTOR MOTRICALA</span>
           <span id="vault-exp">09/28</span>
+          <button type="button" onclick="toggleVaultForm()" style="background:transparent;border:1px solid #3D3833;color:#E7E2D8;border-radius:6px;padding:3px 7px;font-size:10.5px;cursor:pointer">Edit</button>
         </div>
+        <form class="vault-form" id="vault-form">
+          <input id="vf-name" placeholder="Cardholder" value="Victor Motricala" />
+          <input id="vf-email" placeholder="Receipt email" value="victor@hfarm-meetup.dev" />
+          <input id="vf-num" placeholder="Sandbox card number" value="4242 4242 4242 4242" />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <input id="vf-exp" placeholder="MM/YY" value="09/28" />
+            <input id="vf-cvc" placeholder="CVC" value="424" />
+          </div>
+          <button class="oi-btn oi-btn-orange oi-btn-sm" style="width:100%" type="submit">Save to Vault</button>
+        </form>
       </div>
 
-      <form class="vault-form" id="vault-form">
-        <div style="font-size:11.5px;font-weight:700;margin-bottom:6px">Update Vaulted Card (Sandbox Test Data)</div>
-        <input id="vf-name" placeholder="Cardholder Name" value="Victor Motricala" />
-        <input id="vf-email" placeholder="Buyer Email" value="victor@hfarm-meetup.dev" />
-        <input id="vf-num" placeholder="Card Number (e.g. 4242...)" value="4242 4242 4242 4242" />
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-          <input id="vf-exp" placeholder="MM/YY" value="09/28" />
-          <input id="vf-cvc" placeholder="CVC" value="424" />
-        </div>
-        <button class="btn btn-dark" style="width:100%" type="submit">Save to Vault</button>
-      </form>
-
-      <div class="policy-box" id="policy-box">
+      <!-- SPEND POLICY: APPROVAL REQUIRED vs YOLO AUTO-SPEND -->
+      <div class="policy-card" id="policy-box">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <div class="sec-title" style="margin:0">Spend Policy (BL-1 · BL-2)</div>
-          <span id="policy-badge" style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;font-weight:700;color:var(--green)">SAFE HARNESS</span>
+          <span class="mono-label">Spend policy (BL-1 · BL-2)</span>
+          <span class="mono-label" id="policy-badge" style="color:var(--mint-ink)">SAFE HARNESS</span>
         </div>
-        <div class="seg" role="group" aria-label="Spend mode">
+        <div class="seg-2" role="group" aria-label="Spend mode">
           <button type="button" id="mode-approval" class="active" onclick="setSpendMode('approval_required')">Approval Required</button>
           <button type="button" id="mode-yolo" onclick="setSpendMode('autonomous_cap')">YOLO Auto-Spend</button>
         </div>
-        <div class="policy-row">
+        <div class="pol-grid">
           <div>
-            <label for="pol-period">Cap Window</label>
+            <div class="mono-label" style="font-size:9px;margin-bottom:3px">Cap Window</div>
             <select id="pol-period">
               <option value="day">Per Day</option>
               <option value="week">Per Week</option>
@@ -763,34 +653,54 @@ export function renderWorkspaceHtml(): string {
             </select>
           </div>
           <div>
-            <label for="pol-limit">Hard Cap (€)</label>
+            <div class="mono-label" style="font-size:9px;margin-bottom:3px">Hard Cap (€)</div>
             <input id="pol-limit" type="number" min="1" step="1" value="50" />
           </div>
         </div>
         <div class="cap-bar"><div class="cap-fill" id="cap-fill" style="width:0%"></div></div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px;gap:6px">
           <span id="pol-note" style="font-size:11px;color:var(--muted)">Pauses before payment.</span>
-          <button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="saveSpendPolicy()">Apply Cap</button>
+          <button type="button" class="oi-btn oi-btn-paper oi-btn-sm" style="padding:4px 9px;font-size:11px" onclick="saveSpendPolicy()">Apply</button>
         </div>
       </div>
 
-      <div class="vault-stats">
-        <div class="vstat">
-          <div class="vstat-l">PER-ORDER CAP</div>
-          <div class="vstat-v" id="b-order">€25</div>
+      <div class="metric-pair">
+        <div class="metric-box">
+          <div class="mono-label" style="font-size:9.5px">Per-order cap</div>
+          <div class="metric-val" id="b-order">€25</div>
         </div>
-        <div class="vstat">
-          <div class="vstat-l" id="b-rem-label">REMAINING (DAY)</div>
-          <div class="vstat-v" id="b-rem">€50.00</div>
+        <div class="metric-box">
+          <div class="mono-label" style="font-size:9.5px" id="b-rem-label">Remaining (day)</div>
+          <div class="metric-val" id="b-rem">€50.00</div>
         </div>
       </div>
 
-      <div class="sec-title">Approvals &amp; Order Receipts</div>
-      <div id="approvals-list">
-        <p style="font-size:12px;color:var(--muted)">No proposals yet. Ask your shopper to buy the €1.00 Espresso Pass.</p>
+      <!-- 90-DAY EVIDENCE SPARKLINE -->
+      <div class="card">
+        <div class="mono-label" style="margin-bottom:6px">Evidence · 90-day baseline</div>
+        <div style="background:var(--paper);border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span class="mono-label" style="font-size:9px">OBSERVED MERCHANT PRICE</span>
+            <strong style="color:var(--mint-ink);font-size:14px">€1.50 avg</strong>
+          </div>
+          <svg viewBox="0 0 260 40" width="100%" height="36" aria-label="90-day price sparkline">
+            <path d="M4,24 Q45,10 86,20 T168,14 T256,28" fill="none" stroke="#126A45" stroke-width="2.4" stroke-linecap="round" />
+            <circle cx="256" cy="28" r="4" fill="#E8562A" />
+          </svg>
+        </div>
+        <div class="kv-row"><span>Merchant protocol</span><strong style="color:var(--mint-ink)">UCP / MCP ready</strong></div>
+        <div class="kv-row"><span>Stock signal</span><strong style="color:var(--mint-ink)">IN STOCK</strong></div>
+        <div class="kv-row"><span>Price delta</span><strong style="color:var(--mint-ink)">-33% vs 90d avg</strong></div>
+      </div>
+
+      <div>
+        <div class="mono-label" style="margin-bottom:6px">Approvals &amp; receipts</div>
+        <div id="approvals-list">
+          <p style="font-size:12px;color:var(--muted);margin:0">No orders yet.</p>
+        </div>
       </div>
     </aside>
-  </div>
+  </main>
 
   <script>
     ${renderAvatarClientScript()}
@@ -804,6 +714,7 @@ export function renderWorkspaceHtml(): string {
     let activeChannel = 'web';
     let pausedProposal = null;
     let lastVmState = null;
+    let chatBusy = false;
 
     const chatFeed = document.getElementById('chat-feed');
     const vmViewport = document.getElementById('vm-viewport');
@@ -811,56 +722,80 @@ export function renderWorkspaceHtml(): string {
     const vmStatus = document.getElementById('vm-status');
     const vmLog = document.getElementById('vm-log');
     const vmApprovalBar = document.getElementById('vm-approval-bar');
+    const rightApprovalCard = document.getElementById('right-approval-card');
 
-    function moodLabel(m) {
-      if (m === 'browsing') return 'Driving Chromium VM';
-      if (m === 'awaiting_approval') return 'Waiting for your approval';
-      if (m === 'completed') return 'Order confirmed';
-      return 'Ready to shop';
+    function moodLabel(mood) {
+      if (mood === 'browsing') return 'DRIVING BROWSER VM';
+      if (mood === 'awaiting_approval') return 'PAUSED · NEEDS YOU';
+      if (mood === 'completed') return 'ORDER CONFIRMED';
+      return 'READY · STANDING BY';
     }
 
     function syncWorkspaceAvatar() {
-      saveAvatarConfig(avatar);
-      document.getElementById('top-avatar').innerHTML = renderShopperSvg(avatar, { size: 22, mood: currentMood });
-      document.getElementById('header-avatar').innerHTML = renderShopperSvg(avatar, { size: 36, mood: currentMood });
+      document.getElementById('nav-pip').innerHTML = renderAvatarSvg(avatar, currentMood, 24);
+      document.getElementById('header-avatar').innerHTML = renderAvatarSvg(avatar, currentMood, 36);
       document.getElementById('header-name').textContent = avatar.name || 'Pip';
       document.getElementById('header-mood').textContent = moodLabel(currentMood);
-      const emptyAv = document.getElementById('empty-vm-avatar');
-      if (emptyAv) emptyAv.innerHTML = renderShopperSvg(avatar, { size: 54, mood: currentMood });
+      const emptySlot = document.getElementById('empty-vm-avatar');
+      if (emptySlot) emptySlot.innerHTML = renderAvatarSvg(avatar, currentMood, 58);
+      saveAvatarConfig(avatar);
+    }
 
+    function renderAvatarDrawer() {
+      document.getElementById('ws-name').value = avatar.name;
       document.getElementById('ws-swatches').innerHTML = WS_COLORS.map(hex =>
-        '<button type="button" class="swatch ' + (avatar.color === hex ? 'active' : '') + '" style="background:' + hex + '" onclick="setWsAv(\\'color\\',\\'' + hex + '\\')"></button>'
+        '<button type="button" class="swatch ' + (avatar.color === hex ? 'active' : '') + '" style="background:' + hex + '" onclick="wsPickColor(\\'' + hex + '\\')"></button>'
       ).join('');
       document.getElementById('ws-shapes').innerHTML = WS_SHAPES.map(s =>
-        '<button type="button" class="mini-chip ' + (avatar.shape === s ? 'active' : '') + '" onclick="setWsAv(\\'shape\\',\\'' + s + '\\')">' + s + '</button>'
+        '<button type="button" class="mini-chip ' + (avatar.shape === s ? 'active' : '') + '" onclick="wsPickShape(\\'' + s + '\\')">' + s + '</button>'
       ).join('');
       document.getElementById('ws-accs').innerHTML = WS_ACCS.map(a =>
-        '<button type="button" class="mini-chip ' + (avatar.accessory === a ? 'active' : '') + '" onclick="setWsAv(\\'accessory\\',\\'' + a + '\\')">' + a + '</button>'
+        '<button type="button" class="mini-chip ' + (avatar.accessory === a ? 'active' : '') + '" onclick="wsPickAcc(\\'' + a + '\\')">' + a + '</button>'
       ).join('');
     }
 
     window.toggleAvatarDrawer = () => {
       document.getElementById('avatar-drawer').classList.toggle('open');
+      renderAvatarDrawer();
     };
-
-    window.setWsAv = (k, v) => {
-      avatar[k] = v;
+    window.wsPickColor = (hex) => { avatar.color = hex; syncWorkspaceAvatar(); renderAvatarDrawer(); };
+    window.wsPickShape = (s) => { avatar.shape = s; syncWorkspaceAvatar(); renderAvatarDrawer(); };
+    window.wsPickAcc = (a) => { avatar.accessory = a; syncWorkspaceAvatar(); renderAvatarDrawer(); };
+    document.getElementById('ws-name').addEventListener('input', (e) => {
+      avatar.name = e.target.value.slice(0, 18) || 'Pip';
       syncWorkspaceAvatar();
-    };
+    });
 
-    function addBubble(kind, html) {
-      const row = document.createElement('div');
-      row.className = 'msg-row ' + kind;
-      if (kind === 'agent') {
-        row.innerHTML =
-          '<div class="msg-avatar">' + renderShopperSvg(avatar, { size: 22, mood: currentMood }) + '</div>' +
-          '<div class="bubble agent">' + html + '</div>';
-      } else {
-        row.innerHTML = '<div class="bubble user">' + html + '</div>';
-      }
-      chatFeed.appendChild(row);
+    function addBubble(role, html) {
+      const div = document.createElement('div');
+      div.className = 'msg-bubble ' + role;
+      div.innerHTML = html;
+      chatFeed.appendChild(div);
       chatFeed.scrollTop = chatFeed.scrollHeight;
-      return row;
+      return div;
+    }
+
+    function syncApprovalPanels(proposal) {
+      if (proposal && proposal.status === 'pending_approval') {
+        pausedProposal = proposal;
+        vmApprovalBar.classList.add('show');
+        rightApprovalCard.classList.add('show');
+        document.getElementById('vm-approval-title').textContent =
+          'Checkout paused · €' + proposal.price_eur.toFixed(2) + ' · ' + proposal.title;
+        document.getElementById('ra-title').textContent = 'Buy ' + proposal.title + '?';
+        document.getElementById('ra-total').textContent = '€' + proposal.price_eur.toFixed(2);
+        document.getElementById('ra-merchant').textContent = proposal.merchant;
+        document.getElementById('ra-meta').textContent =
+          'PII SHARED: NAME + EMAIL · SUBTOTAL €' + proposal.price_eur.toFixed(2) + ' + €0.00 FEES';
+        document.getElementById('ra-note').textContent = proposal.fallback_reason
+          ? proposal.fallback_reason
+          : 'Approving unlocks card •••• 4242 once for this exact checkout. Neither the LLM nor external MCP tools can self-approve.';
+        document.getElementById('ra-mobile-link').href =
+          '/approve/' + encodeURIComponent(proposal.id) + '?token=' + encodeURIComponent(proposal.approval_token);
+      } else {
+        vmApprovalBar.classList.remove('show');
+        rightApprovalCard.classList.remove('show');
+      }
     }
 
     function renderVmState(state) {
@@ -879,31 +814,32 @@ export function renderWorkspaceHtml(): string {
         vmUrl.textContent = state.current_url;
       }
       vmStatus.textContent = state.status.toUpperCase().replace(/_/g, ' ');
-      vmStatus.className = 'vm-status ' + (
+      vmStatus.className = 'vm-status-pill ' + (
         state.status === 'awaiting_approval' ? 'paused' :
         state.status === 'completed' ? 'done' :
         state.status === 'idle' ? '' : 'running'
       );
+
       if (state.frame_data_url) {
         const e2bBtn = state.e2b_stream_url
-          ? '<a href="' + state.e2b_stream_url + '" target="_blank" rel="noopener" style="position:absolute;top:10px;right:10px;background:#101216;color:#FFFFFF;border:1px solid #343C4C;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;text-decoration:none">Open Live E2B VNC</a>'
+          ? '<a href="' + state.e2b_stream_url + '" target="_blank" rel="noopener" style="position:absolute;top:10px;right:10px;background:#141210;color:#FFFFFF;border:1px solid #3D3833;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;text-decoration:none">Open Live E2B VNC</a>'
           : '';
         vmViewport.innerHTML = '<img src="' + state.frame_data_url + '" alt="Live Agent Browser VM" />' + e2bBtn;
       } else if (state.e2b_stream_url) {
-        vmViewport.innerHTML = '<iframe src="' + state.e2b_stream_url + '" style="width:100%;height:100%;border:0" title="Live E2B Desktop Sandbox"></iframe>';
+        vmViewport.innerHTML = '<iframe src="' + state.e2b_stream_url + '" style="width:100%;height:420px;border:0" title="Live E2B Desktop Sandbox"></iframe>';
       }
+
       if (state.steps && state.steps.length) {
-        vmLog.innerHTML = state.steps.map(s =>
-          '<div class="log-line"><span style="color:#636D82">[' + s.ts + ']</span> <span class="log-act">' + s.action + '</span> ' + s.detail + '</div>'
+        vmLog.innerHTML = state.steps.map((s, idx) =>
+          '<div class="tl-row"><div>' + s.detail + '<span class="tl-sub">' + s.action + ' · ' + s.ts + '</span></div><span class="tl-state">' + (idx === state.steps.length - 1 && state.status !== 'completed' ? 'NOW' : 'DONE') + '</span></div>'
         ).join('');
         vmLog.scrollTop = vmLog.scrollHeight;
       }
+
       if (state.status === 'awaiting_approval' && pausedProposal) {
-        vmApprovalBar.classList.add('show');
-        document.getElementById('vm-approval-title').textContent =
-          'Approve €' + pausedProposal.price_eur.toFixed(2) + ' · ' + pausedProposal.title;
-      } else {
-        vmApprovalBar.classList.remove('show');
+        syncApprovalPanels(pausedProposal);
+      } else if (state.status === 'completed' || state.status === 'idle') {
+        syncApprovalPanels(null);
       }
     }
 
@@ -921,28 +857,29 @@ export function renderWorkspaceHtml(): string {
       const b = await bRes.json();
       const p = await pRes.json();
 
+      const isYolo = b.mode === 'autonomous_cap';
       document.getElementById('top-pills').innerHTML = [
-        { l: h.connectors.e2b ? 'E2B Cloud Sandbox' : 'Chromium VM', on: true },
-        { l: 'LLM: ' + h.connectors.llm, on: h.connectors.llm !== 'deterministic' },
-        { l: b.mode === 'autonomous_cap' ? 'YOLO: €' + b.period_budget_eur + '/' + b.period : 'Mode: Approval', on: b.mode === 'autonomous_cap' },
-        { l: 'Telegram', on: h.connectors.telegram },
-        { l: 'MCP /mcp', on: true }
-      ].map(x => '<span class="pill ' + (x.on ? 'live' : '') + '">' + x.l + '</span>').join('');
+        { l: h.connectors.e2b ? 'E2B cloud sandbox' : 'chromium isolated', cls: 'mint' },
+        { l: 'llm: ' + h.connectors.llm, cls: h.connectors.llm !== 'deterministic' ? 'mint' : '' },
+        { l: isYolo ? 'yolo €' + b.period_budget_eur + '/' + b.period : 'vault sealed', cls: 'butter' },
+        { l: h.connectors.telegram ? 'telegram live' : 'telegram ready', cls: h.connectors.telegram ? 'mint' : '' }
+      ].map(x => '<span class="oi-pill ' + x.cls + '">' + x.l + '</span>').join('');
 
       document.getElementById('vault-mode').textContent = v.mode.toUpperCase().replace(/_/g, ' ');
-      document.getElementById('vault-brand').textContent = v.brand;
       document.getElementById('vault-pan').textContent = '•••• •••• •••• ' + v.last4;
       document.getElementById('vault-holder').textContent = v.holder_name.toUpperCase();
       document.getElementById('vault-exp').textContent = v.expiry;
+      document.getElementById('vault-lock-pill').textContent = isYolo ? 'Cap Armed' : 'Locked';
       document.getElementById('b-order').textContent = '€' + b.max_order_eur.toFixed(0);
-      document.getElementById('b-rem-label').textContent = 'REMAINING (' + (b.period || 'day').toUpperCase() + ')';
+      document.getElementById('b-rem-label').textContent = 'Remaining (' + (b.period || 'day') + ')';
       document.getElementById('b-rem').textContent = '€' + (b.remaining_in_period_eur ?? b.remaining_today_eur).toFixed(2);
+      document.getElementById('ab-order').textContent = '€' + b.max_order_eur.toFixed(2);
+      document.getElementById('ab-mode').textContent = isYolo ? 'YOLO €' + b.period_budget_eur + '/' + b.period : 'approval only';
 
-      const isYolo = b.mode === 'autonomous_cap';
       const pBox = document.getElementById('policy-box');
-      pBox.className = 'policy-box' + (isYolo ? ' yolo' : '');
+      pBox.className = 'policy-card' + (isYolo ? ' yolo' : '');
       document.getElementById('policy-badge').textContent = isYolo ? 'YOLO ARMED' : 'SAFE HARNESS';
-      document.getElementById('policy-badge').style.color = isYolo ? '#B45309' : 'var(--green)';
+      document.getElementById('policy-badge').style.color = isYolo ? '#B45309' : 'var(--mint-ink)';
       document.getElementById('mode-approval').className = isYolo ? '' : 'active';
       document.getElementById('mode-yolo').className = isYolo ? 'active yolo-btn' : '';
       document.getElementById('pol-period').value = b.period || 'day';
@@ -959,25 +896,24 @@ export function renderWorkspaceHtml(): string {
         ? 'Auto-spends up to €' + cap + '/' + b.period + '; over-cap asks you.'
         : 'Every purchase pauses for your approval.';
 
+      const activePending = (p.proposals || []).find(item => item.status === 'pending_approval');
+      if (activePending) syncApprovalPanels(activePending);
+
       const list = document.getElementById('approvals-list');
       if (!p.proposals.length) {
-        list.innerHTML = '<p style="font-size:12px;color:var(--muted)">No proposals yet.</p>';
+        list.innerHTML = '<p style="font-size:12px;color:var(--muted);margin:0">No orders yet.</p>';
         return;
       }
-      list.innerHTML = p.proposals.map(item => {
-        const btns = item.status === 'pending_approval'
-          ? '<div style="display:flex;gap:6px;margin-top:8px">' +
-              '<button class="btn btn-primary" onclick="approveNow(\\'' + item.id + '\\', \\'' + item.approval_token + '\\')">Approve €' + item.price_eur.toFixed(2) + '</button>' +
-              '<button class="btn btn-danger" onclick="rejectNow(\\'' + item.id + '\\')">Reject</button>' +
-            '</div>'
-          : '<div style="margin-top:6px;font-family:IBM Plex Mono,monospace;font-size:11px;color:var(--green)">' +
-              (item.receipt_id ? 'Receipt: ' + item.receipt_id : item.status) +
-            '</div>';
-        return '<div class="prop-box ' + item.status + '">' +
-          '<div style="display:flex;justify-content:space-between;gap:8px"><strong>' + item.title + '</strong><span>€' + item.price_eur.toFixed(2) + '</span></div>' +
-          '<div style="font-family:IBM Plex Mono,monospace;font-size:10px;color:var(--muted);margin-top:4px">' + item.status + ' · via ' + item.channel + (item.approved_by === 'autonomous_policy' ? ' · YOLO' : '') + '</div>' +
+      list.innerHTML = p.proposals.slice(0, 5).map(item => {
+        const meta = item.status + ' · via ' + item.channel + (item.approved_by === 'autonomous_policy' ? ' · YOLO' : '');
+        const footer = item.status === 'pending_approval'
+          ? '<div style="display:flex;gap:6px;margin-top:7px"><button class="oi-btn oi-btn-orange oi-btn-sm" style="padding:5px 10px;font-size:11px" onclick="approveNow(\\'' + item.id + '\\', \\'' + item.approval_token + '\\')">Approve €' + item.price_eur.toFixed(2) + '</button><button class="oi-btn oi-btn-paper oi-btn-sm" style="padding:5px 10px;font-size:11px" onclick="rejectNow(\\'' + item.id + '\\')">Decline</button></div>'
+          : '<div class="mono-label" style="margin-top:6px;color:var(--mint-ink)">' + (item.receipt_id ? 'Receipt: ' + item.receipt_id : item.status) + '</div>';
+        return '<div class="prop-item ' + item.status + '">' +
+          '<div style="display:flex;justify-content:space-between;gap:8px"><strong>' + item.title + '</strong><strong>€' + item.price_eur.toFixed(2) + '</strong></div>' +
+          '<div class="mono-label" style="font-size:9.5px;margin-top:3px">' + meta + '</div>' +
           (item.fallback_reason ? '<div style="font-size:11px;color:#B45309;margin-top:4px">' + item.fallback_reason + '</div>' : '') +
-          btns +
+          footer +
         '</div>';
       }).join('');
     }
@@ -992,8 +928,8 @@ export function renderWorkspaceHtml(): string {
       });
       await refreshSidebar();
       addBubble('agent', mode === 'autonomous_cap'
-        ? '<strong>YOLO Auto-Spend enabled</strong> (cap €' + limit + '/' + period + '). Orders within cap execute automatically; over-cap orders fall back to manual approval.'
-        : '<strong>Approval Required mode enabled.</strong> Every purchase will pause before card entry.');
+        ? '<strong>YOLO Auto-Spend enabled</strong> (€' + limit + '/' + period + '). Orders within cap complete hands-free; over-cap orders fall back to manual approval.'
+        : '<strong>Approval Required enabled.</strong> Every purchase pauses before card entry.');
     };
 
     window.saveSpendPolicy = async () => {
@@ -1010,13 +946,10 @@ export function renderWorkspaceHtml(): string {
         })
       });
       await refreshSidebar();
-      addBubble('agent', 'Updated Spend Policy cap to <strong>€' + limit + ' / ' + period + '</strong>.');
+      addBubble('agent', 'Updated spend cap to <strong>€' + limit + ' / ' + period + '</strong>.');
     };
 
-    window.toggleVaultForm = () => {
-      document.getElementById('vault-form').classList.toggle('open');
-    };
-
+    window.toggleVaultForm = () => document.getElementById('vault-form').classList.toggle('open');
     document.getElementById('vault-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       await fetch('/api/vault', {
@@ -1035,8 +968,15 @@ export function renderWorkspaceHtml(): string {
       addBubble('agent', 'Updated sandbox Card Vault credentials.');
     });
 
+    window.stopAgentRun = async () => {
+      await fetch('/api/vm/stop', { method: 'POST' });
+      pausedProposal = null;
+      syncApprovalPanels(null);
+      addBubble('agent', 'Stopped active browser run and sealed the Card Vault.');
+    };
+
     window.inspectUrlInVm = async (url) => {
-      addBubble('agent', 'Opening <code>' + url + '</code> in the isolated Chromium VM...');
+      addBubble('agent', 'Opening <code>' + url + '</code> in the isolated sandbox...');
       await fetch('/api/vm/browse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1064,54 +1004,81 @@ export function renderWorkspaceHtml(): string {
       });
       const data = await res.json();
       if (!res.ok) {
-        addBubble('agent', '<strong style="color:var(--red)">Blocked by Spend Cap (BL-2):</strong> ' + data.error);
+        addBubble('agent', '<strong style="color:var(--danger)">Blocked by spend cap:</strong> ' + data.error);
         return;
       }
-      pausedProposal = data.proposal;
-      if (lastVmState) {
-        renderVmState(lastVmState);
-      }
       if (data.proposal.status === 'pending_approval') {
-        vmApprovalBar.classList.add('show');
-        document.getElementById('vm-approval-title').textContent =
-          'Approve €' + data.proposal.price_eur.toFixed(2) + ' · ' + data.proposal.title;
+        syncApprovalPanels(data.proposal);
+        addBubble('agent', 'Paused before payment for <strong>' + data.proposal.title + '</strong> (€' + data.proposal.price_eur.toFixed(2) + '). Hold or click Approve to unlock card •••• 4242.');
+      } else {
+        addBubble('agent', '<strong style="color:var(--mint-ink)">YOLO order confirmed.</strong> Receipt: <code>' + data.proposal.receipt_id + '</code>');
       }
-      addBubble('agent',
-        '<strong>Browser VM paused at checkout (BL-1).</strong><br/>' +
-        'Proposal <code>' + data.proposal.id + '</code> for <strong>' + item.title + ' (€' + item.price_eur.toFixed(2) + ')</strong> is waiting for your approval.'
-      );
       await refreshSidebar();
     };
 
     window.approveNow = async (id, token) => {
-      vmApprovalBar.classList.remove('show');
-      addBubble('user', 'Approved ' + id + ' via ' + activeChannel);
+      addBubble('user', 'Approved exact payment for ' + id);
       const res = await fetch('/api/proposals/' + id + '/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ approval_token: token, approved_by: activeChannel + '-human' })
       });
       const data = await res.json();
-      pausedProposal = null;
       if (!res.ok) {
-        addBubble('agent', '<strong style="color:var(--red)">Approval failed:</strong> ' + data.error);
-      } else {
-        addBubble('agent',
-          '<strong style="color:var(--green)">Payment Completed.</strong><br/>' +
-          'Receipt: <code>' + data.proposal.receipt_id + '</code> (' + data.proposal.payment_mode + ')' +
-          (data.proposal.checkout_url ? '<br/><a href="' + data.proposal.checkout_url + '" target="_blank" rel="noopener">Open Stripe Checkout</a>' : '')
-        );
+        addBubble('agent', '<strong style="color:var(--danger)">Approval failed:</strong> ' + data.error);
+        return;
       }
+      pausedProposal = null;
+      syncApprovalPanels(null);
+      addBubble('agent', '<strong style="color:var(--mint-ink)">Signed receipt issued:</strong> <code>' + data.proposal.receipt_id + '</code>');
       await refreshSidebar();
     };
 
     window.rejectNow = async (id) => {
-      vmApprovalBar.classList.remove('show');
       await fetch('/api/proposals/' + id + '/reject', { method: 'POST' });
       pausedProposal = null;
-      addBubble('agent', 'Rejected proposal <code>' + id + '</code>. Card stayed locked.');
+      syncApprovalPanels(null);
+      addBubble('agent', 'Declined payment for ' + id + '. Card remained sealed.');
       await refreshSidebar();
     };
+
+    // Tactile Hold-to-Approve (650ms hold OR accessible click/keyboard fallback)
+    const holdBtn = document.getElementById('hold-approve-btn');
+    const holdFill = document.getElementById('hold-fill');
+    const holdLabel = document.getElementById('hold-label');
+    let holdTimer = null;
+    let holdStart = 0;
+    let holdTriggered = false;
+
+    function resetHold() {
+      if (holdTimer) clearInterval(holdTimer);
+      holdTimer = null;
+      holdFill.style.width = '0%';
+      holdLabel.textContent = 'Hold to approve';
+    }
+    holdBtn.addEventListener('pointerdown', () => {
+      if (!pausedProposal) return;
+      holdTriggered = false;
+      holdStart = Date.now();
+      holdLabel.textContent = 'Holding...';
+      holdTimer = setInterval(() => {
+        const pct = Math.min(100, Math.round(((Date.now() - holdStart) / 650) * 100));
+        holdFill.style.width = pct + '%';
+        if (pct >= 100) {
+          holdTriggered = true;
+          resetHold();
+          if (pausedProposal) approveNow(pausedProposal.id, pausedProposal.approval_token);
+        }
+      }, 30);
+    });
+    holdBtn.addEventListener('pointerup', resetHold);
+    holdBtn.addEventListener('pointerleave', resetHold);
+    holdBtn.addEventListener('click', () => {
+      // Accessibility fallback: single click also approves if quick tap
+      if (!holdTriggered && pausedProposal) {
+        approveNow(pausedProposal.id, pausedProposal.approval_token);
+      }
+    });
 
     document.getElementById('vm-approve-btn').addEventListener('click', () => {
       if (pausedProposal) approveNow(pausedProposal.id, pausedProposal.approval_token);
@@ -1119,14 +1086,16 @@ export function renderWorkspaceHtml(): string {
     document.getElementById('vm-reject-btn').addEventListener('click', () => {
       if (pausedProposal) rejectNow(pausedProposal.id);
     });
-
-    let chatBusy = false;
+    document.getElementById('ra-decline-btn').addEventListener('click', () => {
+      if (pausedProposal) rejectNow(pausedProposal.id);
+    });
 
     async function handleChatCommand(text) {
       if (chatBusy) return;
       chatBusy = true;
+      document.getElementById('active-task-text').textContent = text;
       addBubble('user', text);
-      const pendingBubble = addBubble('agent', '<span style="color:var(--muted)">Thinking &amp; driving sandbox...</span>');
+      const pending = addBubble('agent', '<span style="color:var(--muted)">Thinking &amp; driving sandbox...</span>');
       try {
         const res = await fetch('/api/chat', {
           method: 'POST',
@@ -1134,60 +1103,42 @@ export function renderWorkspaceHtml(): string {
           body: JSON.stringify({ message: text, channel: activeChannel })
         });
         const data = await res.json();
-        pendingBubble.remove();
+        pending.remove();
 
         if (data.proposal) {
-          pausedProposal = data.proposal;
-          if (lastVmState) renderVmState(lastVmState);
           if (data.proposal.status === 'pending_approval') {
-            vmApprovalBar.classList.add('show');
-            document.getElementById('vm-approval-title').textContent =
-              'Approve €' + data.proposal.price_eur.toFixed(2) + ' · ' + data.proposal.title;
+            syncApprovalPanels(data.proposal);
           }
           await refreshSidebar();
         }
 
-        const cardsHtml = (data.products || []).slice(0, 3).map(item => {
+        const cardsHtml = (data.products || []).slice(0, 3).map((item, idx) => {
           const enc = encodeURIComponent(JSON.stringify(item));
           const href = item.tracked_url || item.product_url;
           const ph = item.price_history;
-          const phTag = ph
-            ? '<span class="tag ' + (ph.verdict === 'good_deal' ? 'deal' : ph.verdict === 'overpriced' ? 'overpriced' : 'fair') + '">' + ph.source_label + '</span>'
-            : '';
-          const phLink = ph
-            ? '<a class="btn btn-ghost" href="' + ph.tracker_url + '" target="_blank" rel="noopener">Price History</a>'
-            : '';
-          return '<div class="prod-card ' + (item.sponsored ? 'sponsored' : '') + '">' +
-            '<div class="prod-head"><span class="prod-title">' + item.title + '</span><span class="prod-price">€' + item.price_eur.toFixed(2) + '</span></div>' +
-            '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">' + item.merchant + '</div>' +
-            '<div class="prod-meta">' +
-              '<span class="tag score">Score ' + item.match_score + '</span>' +
-              '<span class="tag">' + item.source + '</span>' +
-              phTag +
-              (item.sponsored ? '<span class="tag sponsored">' + item.disclosure + '</span>' : '') +
-            '</div>' +
-            '<div class="prod-actions">' +
-              '<button class="btn btn-primary" onclick="startAgentCheckout(\\'' + enc + '\\')">Watch Agent Checkout</button>' +
-              '<button class="btn btn-ghost" onclick="inspectUrlInVm(\\'' + href + '\\')">Open in VM</button>' +
-              phLink +
-              '<a class="btn btn-ghost" href="' + href + '" target="_blank" rel="noopener">Store</a>' +
+          const badge = idx === 0 ? 'Best fit' : 'Runner up';
+          return '<div class="prod-mini ' + (item.sponsored ? 'sponsored' : '') + '">' +
+            '<div style="display:flex;justify-content:space-between;gap:6px"><strong>' + item.title + '</strong><strong>€' + item.price_eur.toFixed(2) + '</strong></div>' +
+            '<div style="font-size:11px;color:var(--muted);margin-top:2px">' + item.merchant + ' · ' + badge + (ph ? ' · ' + ph.source_label : '') + '</div>' +
+            (item.sponsored ? '<div style="font-size:10.5px;color:#9A6300;margin-top:3px">' + item.disclosure + '</div>' : '') +
+            '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">' +
+              '<button type="button" class="oi-btn oi-btn-orange oi-btn-sm" style="padding:4px 9px;font-size:11px" onclick="startAgentCheckout(\\'' + enc + '\\')">Prepare checkout</button>' +
+              '<button type="button" class="oi-btn oi-btn-paper oi-btn-sm" style="padding:4px 9px;font-size:11px" onclick="inspectUrlInVm(\\'' + href + '\\')">Open in VM</button>' +
+              (ph ? '<a class="oi-btn oi-btn-paper oi-btn-sm" style="padding:4px 9px;font-size:11px" href="' + ph.tracker_url + '" target="_blank" rel="noopener">Price history</a>' : '') +
             '</div>' +
           '</div>';
         }).join('');
 
-        const replyHtml = (data.reply || 'Done.').replace(/\\n/g, '<br/>');
-        addBubble('agent', replyHtml + (data.proposal ? '' : cardsHtml));
-      } catch (err) {
-        pendingBubble.remove();
-        addBubble('agent', '<span style="color:var(--red)">Request failed. Please try again.</span>');
+        addBubble('agent', (data.reply || 'Done.').replace(/\\n/g, '<br/>') + (data.proposal ? '' : cardsHtml));
+      } catch {
+        pending.remove();
+        addBubble('agent', '<span style="color:var(--danger)">Request failed. Please try again.</span>');
       } finally {
         chatBusy = false;
       }
     }
 
-    window.triggerOneEuroDemo = () => {
-      handleChatCommand('Buy me the €1.00 H-FARM Espresso Pass');
-    };
+    window.triggerOneEuroDemo = () => handleChatCommand('Buy me the €1.00 H-FARM Espresso Pass');
 
     document.getElementById('chat-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1202,21 +1153,23 @@ export function renderWorkspaceHtml(): string {
       btn.addEventListener('click', () => handleChatCommand(btn.dataset.cmd));
     });
 
-    document.querySelectorAll('.tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        activeChannel = btn.dataset.ch;
-        addBubble('agent', 'Switched active channel to <strong>' + activeChannel.toUpperCase() + '</strong>. Same Vault and spend caps apply (BL-6).');
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        activeChannel = tab.dataset.ch;
+        addBubble('agent', 'Switched channel view to <strong>' + tab.textContent + '</strong>. Shared BL-1..BL-6 policy applies.');
       });
     });
 
     syncWorkspaceAvatar();
-    addBubble('agent',
-      '<strong>' + (avatar.name || 'Pip') + '</strong> is ready.<br/>' +
-      'Ask me to search products, check historical pricing, or buy the <strong>€1.00 H-FARM Espresso Pass</strong>. I will pause in the Chromium VM for your approval before unlocking your card.'
-    );
-    refreshSidebar();
+    addBubble('agent', '<strong>' + (avatar.name || 'Pip') + '</strong> is standing by. Browser computer is isolated and card vault is sealed until you approve.');
+    refreshSidebar().then(() => {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === 'espresso') {
+        triggerOneEuroDemo();
+      }
+    });
   </script>
 </body>
 </html>`;
