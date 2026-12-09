@@ -910,7 +910,7 @@ export function renderWorkspaceHtml(): string {
       }
 
       if (state.current_url && state.current_url !== 'about:blank') {
-        vmUrl.textContent = state.current_url.replace(/^http:\/\/127\.0\.0\.1:\d+/, window.location.origin);
+        vmUrl.textContent = state.current_url.replace('http://127.0.0.1:8787', window.location.origin);
       }
       vmStatus.textContent = state.status.toUpperCase().replace(/_/g, ' ');
       vmStatus.className = 'vm-status-pill ' + (
