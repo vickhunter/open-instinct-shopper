@@ -121,14 +121,14 @@ export class E2BSandboxManager {
     if (!existing) {
       await this.handle.files.write("/tmp/cdp_proxy.py", CDP_HOST_PROXY_PY);
       await this.handle.commands.run(
-        "setsid env DISPLAY=:0 google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check --start-maximized --remote-debugging-port=9222 --remote-allow-origins='*' --user-data-dir=/tmp/pip-chrome about:blank </dev/null >/tmp/pip-chrome.log 2>&1 & (pgrep -f '/tmp/cdp_proxy.py' >/dev/null 2>&1 || setsid python3 /tmp/cdp_proxy.py </dev/null >/tmp/pip-proxy.log 2>&1 &)"
+        "setsid env DISPLAY=:0 google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check --start-maximized --remote-debugging-port=9222 --remote-allow-origins='*' --user-data-dir=/tmp/pip-chrome about:blank </dev/null >/tmp/pip-chrome.log 2>&1 &"
       );
     } else {
       await this.handle.files.write("/tmp/cdp_proxy.py", CDP_HOST_PROXY_PY);
-      await this.handle.commands.run(
-        "pgrep -f '/tmp/cdp_proxy.py' >/dev/null 2>&1 || setsid python3 /tmp/cdp_proxy.py </dev/null >/tmp/pip-proxy.log 2>&1 &"
-      );
     }
+    await this.handle.commands.run(
+      "pgrep -f '[c]dp_proxy.py' >/dev/null 2>&1 || setsid python3 /tmp/cdp_proxy.py </dev/null >/tmp/pip-proxy.log 2>&1 &"
+    );
 
     for (let i = 0; i < 16; i++) {
       const url = await readVersion();
