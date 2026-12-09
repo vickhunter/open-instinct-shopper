@@ -353,4 +353,60 @@ describe("BL-5 & BL-6: Offline Fallback & Multi-Channel Parity (Web, Slack, Tele
     expect(approved.proposal.status).toBe("completed");
     expect(approved.proposal.approved_by).toBe("victor");
   });
+
+  it("stores Shipping Address in Vault without leaking PAN/CVC and supports direct Telegram text approval (BL-1, BL-6)", async () => {
+    const app = makeTestApp();
+
+    const vRes = await app.request("/api/vault", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        holder_name: "Victor M.",
+        card_number: "5123 4567 8901 9876",
+        street: "Via Sile 41",
+        city: "Treviso",
+        postal_code: "31056",
+        country: "Italy",
+      }),
+    });
+    expect(vRes.status).toBe(200);
+    const vData = (await vRes.json()) as {
+      last4: string;
+      mode: string;
+      shipping: { city: string };
+      card_number?: string;
+      cvc?: string;
+    };
+    expect(vData.last4).toBe("9876");
+    expect(vData.mode).toBe("live_disposable_card");
+    expect(vData.shipping.city).toBe("Treviso");
+    expect(vData.card_number).toBeUndefined();
+    expect(vData.cvc).toBeUndefined();
+
+    // Create pending proposal then approve via Telegram natural-language "I approve it"
+    const pRes = await app.request("/api/proposals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product_id: "hfarm-espresso-pass-01",
+        title: "H-FARM Espresso Pass",
+        merchant: "Caffè H-FARM",
+        price_eur: 1,
+        channel: "telegram",
+      }),
+    });
+    expect(pRes.status).toBe(201);
+
+    const tgApprove = await app.request("/api/webhooks/telegram", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: { chat: { id: 777 }, from: { username: "victor" }, text: "I approve it" },
+      }),
+    });
+    expect(tgApprove.status).toBe(200);
+    const tgJson = (await tgApprove.json()) as { action?: string; proposal?: { status: string } };
+    expect(tgJson.action).toBe("approved");
+    expect(tgJson.proposal?.status).toBe("completed");
+  });
 });

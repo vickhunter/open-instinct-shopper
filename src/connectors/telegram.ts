@@ -14,21 +14,33 @@ export function formatTelegramSearchText(
   return `Top picks for "${query}":\n\n${lines.join("\n\n")}`;
 }
 
-export function buildTelegramApprovalKeyboard(proposal: PurchaseProposal) {
-  return {
-    inline_keyboard: [
-      [
-        {
-          text: `Approve €${proposal.price_eur.toFixed(2)}`,
-          callback_data: `approve:${proposal.id}:${proposal.approval_token}`,
-        },
-        {
-          text: "Reject",
-          callback_data: `reject:${proposal.id}`,
-        },
-      ],
+export function buildTelegramApprovalKeyboard(proposal: PurchaseProposal, publicBaseUrl?: string) {
+  const rows: Array<Array<Record<string, string>>> = [
+    [
+      {
+        text: `Approve €${proposal.price_eur.toFixed(2)}`,
+        callback_data: `approve:${proposal.id}:${proposal.approval_token}`,
+      },
+      {
+        text: "Decline",
+        callback_data: `reject:${proposal.id}`,
+      },
     ],
-  };
+  ];
+  if (publicBaseUrl && /^https:\/\//i.test(publicBaseUrl)) {
+    const base = publicBaseUrl.replace(/\/$/, "");
+    rows.push([
+      {
+        text: "Open Signed Approval Sheet",
+        url: `${base}/approve/${encodeURIComponent(proposal.id)}?token=${encodeURIComponent(proposal.approval_token)}`,
+      },
+    ]);
+  }
+  return { inline_keyboard: rows };
+}
+
+export function cleanTelegramText(text: string): string {
+  return text.replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1");
 }
 
 export async function sendTelegramMessage(options: {

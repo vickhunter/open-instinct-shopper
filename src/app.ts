@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { detectLlmProvider, runShopperAgent } from "./agent/llm-shopper.js";
+import { detectLlmProvider, runShopperAgent, type AgentToolContext, type ChatTurn } from "./agent/llm-shopper.js";
 import { searchAllagioOffers } from "./connectors/allagio.js";
 import { BrowserAgentManager } from "./connectors/browser-agent.js";
 import { E2BSandboxManager } from "./connectors/e2b-sandbox.js";
@@ -13,6 +13,7 @@ import {
 import { createStripePaymentExecutor } from "./connectors/stripe.js";
 import {
   buildTelegramApprovalKeyboard,
+  cleanTelegramText,
   formatTelegramSearchText,
   notifyTelegramProposal,
   sendTelegramMessage,
@@ -239,6 +240,11 @@ export function createApp(config: AppConfig) {
       card_number?: string;
       expiry?: string;
       cvc?: string;
+      street?: string;
+      city?: string;
+      postal_code?: string;
+      country?: string;
+      phone?: string;
     };
     return c.json(vault.updateCard(body));
   });
@@ -316,15 +322,18 @@ export function createApp(config: AppConfig) {
     return c.json(state);
   });
 
-  // Conversational LLM Personal Shopper endpoint (Web, Slack, Telegram parity)
-  app.post("/api/chat", async (c) => {
-    const body = (await c.req.json()) as { message?: string; channel?: Channel };
-    const text = (body.message ?? "").trim();
-    if (!text) return c.json({ error: "message is required" }, 400);
-    const channel: Channel = body.channel ?? "web";
+  // Per-session conversation history (Web + Telegram) so follow-ups ("let's buy it") remember context
+  const chatHistories = new Map<string, ChatTurn[]>();
+  function pushHistory(key: string, userMsg: string, assistantMsg: string) {
+    const prev = chatHistories.get(key) ?? [];
+    prev.push({ role: "user", content: userMsg }, { role: "assistant", content: assistantMsg });
+    chatHistories.set(key, prev.slice(-10));
+  }
 
-    const result = await runShopperAgent(text, llmConfig, {
+  function buildAgentToolContext(channel: Channel, historyKey: string): AgentToolContext {
+    return {
       channel,
+      history: chatHistories.get(historyKey) ?? [],
       searchProducts: (query, maxPriceEur) =>
         executeSearch({ query, max_price_eur: maxPriceEur, include_sponsored: true }),
       getBudget: () => proposals.getBudgetStatus(),
@@ -351,8 +360,45 @@ export function createApp(config: AppConfig) {
           },
           launchVm
         ),
-    });
+      browserGoto: vmEnabled ? (url) => browserAgent.interactiveGoto(url) : undefined,
+      browserClick: vmEnabled ? (target) => browserAgent.interactiveClick(target) : undefined,
+      browserType: vmEnabled
+        ? (target, text, pressEnter) => browserAgent.interactiveType(target, text, pressEnter)
+        : undefined,
+      browserFillShipping: vmEnabled
+        ? () => browserAgent.interactiveFillShipping(vault.getShippingProfile())
+        : undefined,
+      requestExternalCheckoutApproval: async ({ title, merchant, price_eur, url }) => {
+        const proposal = await proposals.submitPurchase(
+          {
+            product_id: `ext_${Date.now()}`,
+            title,
+            merchant,
+            price_eur,
+            currency: "EUR",
+            product_url: url,
+            channel,
+          },
+          paymentExecutor
+        );
+        if (proposal.status === "pending_approval" && vmEnabled) {
+          await browserAgent.pauseInteractiveForApproval(proposal);
+        }
+        return proposal;
+      },
+    };
+  }
 
+  // Conversational LLM Personal Shopper endpoint (Web, Slack, Telegram parity)
+  app.post("/api/chat", async (c) => {
+    const body = (await c.req.json()) as { message?: string; channel?: Channel; session_id?: string };
+    const text = (body.message ?? "").trim();
+    if (!text) return c.json({ error: "message is required" }, 400);
+    const channel: Channel = body.channel ?? "web";
+    const histKey = `${channel}:${body.session_id ?? "default"}`;
+
+    const result = await runShopperAgent(text, llmConfig, buildAgentToolContext(channel, histKey));
+    pushHistory(histKey, text, result.reply);
     return c.json(result);
   });
 
@@ -709,45 +755,36 @@ export function createApp(config: AppConfig) {
       return c.json({ ok: true, summary });
     }
 
-    // Free-text natural-language shopping chat via Telegram (LLM tool-calling loop)
+    // Free-text natural-language shopping chat via Telegram (with conversation memory + direct text approval)
     if (text && chatId) {
-      const result = await runShopperAgent(text, llmConfig, {
-        channel: "telegram",
-        searchProducts: (query, maxPriceEur) =>
-          executeSearch({ query, max_price_eur: maxPriceEur, include_sponsored: true }),
-        getBudget: () => proposals.getBudgetStatus(),
-        browseInSandbox: async (url) => {
-          const st = await browseWithBestSandbox(url);
-          return {
-            url: st.current_url,
-            title: st.page_title,
-            provider: st.sandbox_provider ?? "local_playwright",
-          };
-        },
-        proposePurchase: async (product, ch, launchVm) =>
-          submitPolicyAwarePurchase(
-            {
-              product_id: product.id,
-              title: product.title,
-              merchant: product.merchant,
-              price_eur: product.price_eur,
-              currency: product.currency,
-              product_url: product.tracked_url ?? product.product_url,
-              sponsored: product.sponsored,
-              disclosure: product.disclosure,
-              channel: ch,
-            },
-            launchVm
-          ),
-      });
+      const lower = text.toLowerCase();
+      // If user explicitly replies "I approve it" / "approve" / "approva" while a pending proposal exists, approve it directly!
+      if (/^(i\s+approve(\s+it)?|approve(\s+it)?|yes\s+approve|approva|ok\s+approve)\b/.test(lower)) {
+        const pending = proposals.listProposals().find((p) => p.status === "pending_approval");
+        if (pending) {
+          const updated = await proposals.approveProposal(
+            pending.id,
+            pending.approval_token,
+            `telegram:${update.message?.from?.username ?? chatId}`,
+            paymentExecutor
+          );
+          const reply = `Approved ${updated.title} (€${updated.price_eur.toFixed(2)}). Receipt: ${updated.receipt_id ?? "CONFIRMED"}`;
+          await sendTelegramMessage({ botToken: config.telegramBotToken, chatId, text: reply });
+          return c.json({ ok: true, action: "approved", proposal: updated });
+        }
+      }
+
+      const histKey = `telegram:${chatId}`;
+      const result = await runShopperAgent(text, llmConfig, buildAgentToolContext("telegram", histKey));
+      pushHistory(histKey, text, result.reply);
 
       await sendTelegramMessage({
         botToken: config.telegramBotToken,
         chatId,
-        text: result.reply,
+        text: cleanTelegramText(result.reply),
         replyMarkup:
           result.proposal && result.proposal.status === "pending_approval"
-            ? buildTelegramApprovalKeyboard(result.proposal)
+            ? buildTelegramApprovalKeyboard(result.proposal, config.publicBaseUrl)
             : undefined,
       });
       return c.json({ ok: true, result });

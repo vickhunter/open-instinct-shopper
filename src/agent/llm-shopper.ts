@@ -1,3 +1,4 @@
+import type { InteractivePageSnapshot } from "../connectors/browser-agent.js";
 import type {
   BudgetStatus,
   Channel,
@@ -13,8 +14,14 @@ export interface LlmConfig {
   model?: string;
 }
 
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
 export interface AgentToolContext {
   channel: Channel;
+  history?: ChatTurn[];
   searchProducts: (query: string, maxPriceEur?: number) => Promise<SearchResponse>;
   getBudget: () => BudgetStatus;
   browseInSandbox: (url: string) => Promise<{ url: string; title: string; provider: string }>;
@@ -23,6 +30,17 @@ export interface AgentToolContext {
     channel: Channel,
     launchBrowserVm: boolean
   ) => Promise<PurchaseProposal>;
+  // Real interactive computer-use browser tools (works on ANY live external website)
+  browserGoto?: (url: string) => Promise<InteractivePageSnapshot>;
+  browserClick?: (target: string) => Promise<InteractivePageSnapshot>;
+  browserType?: (target: string, text: string, pressEnter?: boolean) => Promise<InteractivePageSnapshot>;
+  browserFillShipping?: () => Promise<{ filled_fields: string[]; snapshot: InteractivePageSnapshot }>;
+  requestExternalCheckoutApproval?: (input: {
+    title: string;
+    merchant: string;
+    price_eur: number;
+    url: string;
+  }) => Promise<PurchaseProposal>;
 }
 
 export interface AgentChatResult {
@@ -33,20 +51,97 @@ export interface AgentChatResult {
   tool_calls: Array<{ name: string; summary: string }>;
 }
 
-const SYSTEM_PROMPT = `You are Open Instinct, a helpful, concise personal shopping agent running on your own isolated browser sandbox.
+const SYSTEM_PROMPT = `You are Pip (Open Instinct), a real personal shopping agent with your own isolated Chromium computer and a sealed Card & Shipping Vault.
+
 Follow these strict rules (BL-1 through BL-6):
-1. ALWAYS call search_products FIRST before recommending or buying any item. NEVER invent or guess URLs (such as https://h-farm.com/...).
-2. BUYING FLOW (CRITICAL): Whenever the user asks to buy, order, purchase, or checkout an item (for example "Buy me the €1.00 H-FARM Espresso Pass"), you MUST:
-   - Step A: Call search_products to find the real product_id in the catalog.
-   - Step B: Call propose_purchase(product_id, launch_browser_vm: true) in the same conversation. That tool opens the real checkout page in the live browser sandbox, fills buyer details, and pauses right before card entry (BL-1).
-   - NEVER call browse_url_in_sandbox for a purchase request. Only call browse_url_in_sandbox when the user explicitly asks to browse/visit a website URL (e.g. vibesales.tech or allbirds.com).
-3. BL-1 (Human-in-the-Loop): NEVER claim a payment is complete on your own. After calling propose_purchase, tell the user the live browser is paused before card entry and ask them to click "Approve & Pay".
-4. BL-2 (Hard Spend Caps): Respect the user's per-order and daily budget caps.
-5. BL-3 (Sponsored Disclosure): Whenever recommending a sponsored Allagio offer, explicitly state it is sponsored.
-6. Price Intelligence: Mention the 90-day historical price verdict (Good deal / Fair / Overpriced vs CamelCamelCamel) when present.
-7. Be concise and reply in the same language the user wrote in (Italian or English).`;
+1. TWO WAYS TO SHOP:
+   - REAL WEBSITES (ANY URL or real store): When the user gives a website URL (like vibesales.tech, allbirds.com, amazon.it, etc.) or asks you to visit/buy on a real site, use your interactive browser computer tools:
+     * browser_goto(url) -> opens the real page and returns visible buttons/links/inputs + text
+     * browser_click(target) -> clicks buttons/links by visible text or CSS selector
+     * browser_type(target, text, press_enter) -> types into search bars or forms
+     * browser_fill_shipping() -> fills the user's vaulted shipping address & contact details (never touches card fields)
+     * request_checkout_approval(title, merchant, price_eur) -> pauses right before card entry (BL-1) or auto-completes if YOLO mode is armed and within cap.
+   - CATALOG / QUICK DEMO: When the user asks for coffee/gifts/Espresso Pass without naming an external site, call search_products FIRST, then propose_purchase(product_id, launch_browser_vm: true) when they want to buy. NEVER invent URLs like h-farm.com.
+2. TRUTHFUL STATUS REPORTING (CRITICAL — NEVER HALLUCINATE):
+   - Always check the actual "status" field returned by propose_purchase or request_checkout_approval!
+   - If status === "completed": Tell the user clearly that the order was COMPLETED AUTOMATICALLY under their YOLO Auto-Spend cap, and include the exact receipt_id. Do NOT ask them to click Approve!
+   - If status === "pending_approval": Tell the user the live browser is paused before card entry (include fallback_reason if over YOLO cap) and ask them to tap Approve (or reply "approve").
+3. BL-2 & Security: Respect spend caps. You CANNOT enable YOLO mode or raise caps — only the human can in the Vault UI.
+4. BL-3: Explicitly disclose sponsored Allagio offers.
+5. Style: Be concise, natural, and plain-text friendly (avoid excessive **markdown** asterisks). Reply in the user's language (English or Italian).`;
 
 const OPENAI_TOOLS = [
+  {
+    type: "function",
+    function: {
+      name: "browser_goto",
+      description:
+        "Navigate the live Chromium browser computer to ANY real https:// URL (or web search URL) and inspect its visible links, buttons, inputs, and text.",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "Full https:// URL to open (e.g. https://vibesales.tech)" },
+        },
+        required: ["url"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "browser_click",
+      description: "Click a visible button, link, or element on the current live browser page.",
+      parameters: {
+        type: "object",
+        properties: {
+          target: { type: "string", description: "Visible button/link text (e.g. 'Add to cart', 'Pricing') or CSS selector" },
+        },
+        required: ["target"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "browser_type",
+      description: "Type text into a search box or input field on the current live browser page.",
+      parameters: {
+        type: "object",
+        properties: {
+          target: { type: "string", description: "Placeholder, field name, or CSS selector (e.g. 'search', 'email')" },
+          text: { type: "string", description: "Text to type" },
+          press_enter: { type: "boolean", description: "Press Enter after typing (default false)" },
+        },
+        required: ["target", "text"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "browser_fill_shipping",
+      description:
+        "Auto-fill the user's vaulted name, email, phone, and shipping address into the current checkout page (card remains sealed).",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "request_checkout_approval",
+      description:
+        "Pause the current external website checkout right before payment for human approval (BL-1), OR auto-fill the vaulted card and complete if YOLO mode is armed and within cap.",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Item or plan title being purchased" },
+          merchant: { type: "string", description: "Merchant or website name" },
+          price_eur: { type: "number", description: "Final checkout total in EUR" },
+        },
+        required: ["title", "merchant", "price_eur"],
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -67,22 +162,8 @@ const OPENAI_TOOLS = [
     type: "function",
     function: {
       name: "get_budget_status",
-      description: "Check the user's per-order cap, daily budget, and remaining budget today.",
+      description: "Check the user's active SpendPolicy (approval_required vs autonomous_cap), per-order cap, and remaining period budget.",
       parameters: { type: "object", properties: {} },
-    },
-  },
-  {
-    type: "function",
-    function: {
-      name: "browse_url_in_sandbox",
-      description: "Open a store or product URL live inside the isolated agent browser sandbox.",
-      parameters: {
-        type: "object",
-        properties: {
-          url: { type: "string", description: "Full https:// URL or /store/espresso-pass" },
-        },
-        required: ["url"],
-      },
     },
   },
   {
@@ -90,18 +171,12 @@ const OPENAI_TOOLS = [
     function: {
       name: "propose_purchase",
       description:
-        "Create a pending human-approval purchase proposal and open checkout in the live browser sandbox (pauses before card entry per BL-1).",
+        "Create a purchase proposal for a catalog product returned by search_products and execute or pause checkout per active SpendPolicy.",
       parameters: {
         type: "object",
         properties: {
-          product_id: {
-            type: "string",
-            description: "ID of a product returned by search_products",
-          },
-          launch_browser_vm: {
-            type: "boolean",
-            description: "Whether to open checkout live in the browser sandbox (default true)",
-          },
+          product_id: { type: "string", description: "ID of a product returned by search_products" },
+          launch_browser_vm: { type: "boolean", description: "Open checkout live in the browser sandbox (default true)" },
         },
         required: ["product_id"],
       },
@@ -122,12 +197,129 @@ export function detectLlmProvider(cfg: LlmConfig): "anthropic" | "openai" | "ope
   return "deterministic";
 }
 
+function summarizeProposalResult(proposal: PurchaseProposal) {
+  const isAutoDone = proposal.status === "completed";
+  return {
+    proposal_id: proposal.id,
+    status: proposal.status,
+    title: proposal.title,
+    price_eur: proposal.price_eur,
+    approved_by: proposal.approved_by,
+    receipt_id: proposal.receipt_id,
+    fallback_reason: proposal.fallback_reason,
+    note: isAutoDone
+      ? `COMPLETED AUTOMATICALLY via YOLO Auto-Spend policy. Receipt: ${proposal.receipt_id}. Inform the user payment is already complete — do NOT ask them to approve.`
+      : proposal.fallback_reason
+      ? `${proposal.fallback_reason} Ask the user to approve.`
+      : "Browser paused before card entry (BL-1). Ask the user to tap Approve.",
+  };
+}
+
 async function executeTool(
   name: string,
   args: Record<string, unknown>,
   ctx: AgentToolContext,
-  state: { products: RankedProduct[]; proposal?: PurchaseProposal; tool_calls: Array<{ name: string; summary: string }> }
+  state: {
+    products: RankedProduct[];
+    proposal?: PurchaseProposal;
+    lastUrl?: string;
+    tool_calls: Array<{ name: string; summary: string }>;
+  }
 ): Promise<string> {
+  if (name === "browser_goto") {
+    const url = String(args.url ?? "https://vibesales.tech");
+    if (url.includes("h-farm.com")) {
+      return JSON.stringify({
+        error: "Do not invent h-farm.com URLs. Use search_products('espresso pass') + propose_purchase for the H-FARM pass.",
+      });
+    }
+    try {
+      if (ctx.browserGoto) {
+        const snap = await ctx.browserGoto(url);
+        state.lastUrl = snap.url;
+        state.tool_calls.push({ name, summary: `Opened ${snap.url}` });
+        return JSON.stringify(snap);
+      }
+      const out = await ctx.browseInSandbox(url);
+      state.lastUrl = out.url;
+      state.tool_calls.push({ name, summary: `Opened ${out.url} (${out.provider})` });
+      return JSON.stringify(out);
+    } catch (err) {
+      return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  if (name === "browser_click") {
+    if (!ctx.browserClick) return JSON.stringify({ error: "Interactive browser click unavailable in this environment." });
+    try {
+      const target = String(args.target ?? "");
+      const snap = await ctx.browserClick(target);
+      state.lastUrl = snap.url;
+      state.tool_calls.push({ name, summary: `Clicked "${target}"` });
+      return JSON.stringify(snap);
+    } catch (err) {
+      return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  if (name === "browser_type") {
+    if (!ctx.browserType) return JSON.stringify({ error: "Interactive browser typing unavailable in this environment." });
+    try {
+      const target = String(args.target ?? "");
+      const text = String(args.text ?? "");
+      const pressEnter = Boolean(args.press_enter);
+      const snap = await ctx.browserType(target, text, pressEnter);
+      state.lastUrl = snap.url;
+      state.tool_calls.push({ name, summary: `Typed into "${target}"` });
+      return JSON.stringify(snap);
+    } catch (err) {
+      return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  if (name === "browser_fill_shipping") {
+    if (!ctx.browserFillShipping) return JSON.stringify({ error: "Shipping autofill unavailable." });
+    try {
+      const res = await ctx.browserFillShipping();
+      state.tool_calls.push({
+        name,
+        summary: res.filled_fields.length
+          ? `Filled shipping (${res.filled_fields.join(", ")})`
+          : "Checked page for shipping fields",
+      });
+      return JSON.stringify(res);
+    } catch (err) {
+      return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  if (name === "request_checkout_approval") {
+    if (!ctx.requestExternalCheckoutApproval) {
+      return JSON.stringify({ error: "External checkout approval handler not configured." });
+    }
+    try {
+      const proposal = await ctx.requestExternalCheckoutApproval({
+        title: String(args.title ?? "Online Order"),
+        merchant: String(args.merchant ?? "Merchant"),
+        price_eur: Number(args.price_eur ?? 1),
+        url: state.lastUrl ?? "https://vibesales.tech",
+      });
+      state.proposal = proposal;
+      state.tool_calls.push({
+        name,
+        summary:
+          proposal.status === "completed"
+            ? `YOLO completed ${proposal.title} (€${proposal.price_eur.toFixed(2)})`
+            : `Paused external checkout for ${proposal.title} (€${proposal.price_eur.toFixed(2)})`,
+      });
+      return JSON.stringify(summarizeProposalResult(proposal));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      state.tool_calls.push({ name, summary: `Blocked: ${msg}` });
+      return JSON.stringify({ error: msg });
+    }
+  }
+
   if (name === "search_products") {
     const q = String(args.query ?? "coffee");
     const maxP = typeof args.max_price_eur === "number" ? args.max_price_eur : undefined;
@@ -152,21 +344,8 @@ async function executeTool(
 
   if (name === "get_budget_status") {
     const b = ctx.getBudget();
-    state.tool_calls.push({ name, summary: `Remaining €${b.remaining_today_eur.toFixed(2)}` });
+    state.tool_calls.push({ name, summary: `Mode: ${b.mode}, remaining €${b.remaining_in_period_eur.toFixed(2)}` });
     return JSON.stringify(b);
-  }
-
-  if (name === "browse_url_in_sandbox") {
-    const url = String(args.url ?? "https://vibesales.tech");
-    if (url.includes("h-farm.com")) {
-      return JSON.stringify({
-        error:
-          "Do not invent h-farm.com URLs. Call search_products(query='espresso pass') and then propose_purchase(product_id='hfarm-espresso-pass-01', launch_browser_vm=true).",
-      });
-    }
-    const out = await ctx.browseInSandbox(url);
-    state.tool_calls.push({ name, summary: `Opened ${out.url} (${out.provider})` });
-    return JSON.stringify(out);
   }
 
   if (name === "propose_purchase") {
@@ -184,27 +363,14 @@ async function executeTool(
       const launch = args.launch_browser_vm !== false;
       const proposal = await ctx.proposePurchase(product, ctx.channel, launch);
       state.proposal = proposal;
-      const isAutoDone = proposal.status === "completed";
       state.tool_calls.push({
         name,
-        summary: isAutoDone
-          ? `Auto-completed ${proposal.title} (€${proposal.price_eur.toFixed(2)}) via YOLO policy`
-          : `Paused checkout for ${proposal.title} (€${proposal.price_eur.toFixed(2)})`,
+        summary:
+          proposal.status === "completed"
+            ? `Auto-completed ${proposal.title} (€${proposal.price_eur.toFixed(2)}) via YOLO policy`
+            : `Paused checkout for ${proposal.title} (€${proposal.price_eur.toFixed(2)})`,
       });
-      return JSON.stringify({
-        proposal_id: proposal.id,
-        status: proposal.status,
-        title: proposal.title,
-        price_eur: proposal.price_eur,
-        approved_by: proposal.approved_by,
-        receipt_id: proposal.receipt_id,
-        fallback_reason: proposal.fallback_reason,
-        note: isAutoDone
-          ? `YOLO autonomous spend cap allowed this order. Payment completed automatically (Receipt: ${proposal.receipt_id}).`
-          : proposal.fallback_reason
-          ? `${proposal.fallback_reason} Ask the user to click Approve & Pay.`
-          : "Browser sandbox paused before card entry (BL-1). Ask the user to click Approve & Pay.",
-      });
+      return JSON.stringify(summarizeProposalResult(proposal));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       state.tool_calls.push({ name, summary: `Blocked: ${msg}` });
@@ -229,17 +395,24 @@ async function runOpenAICompatible(
   const model =
     cfg.model || (provider === "openai" ? "gpt-4o-mini" : "anthropic/claude-3.5-haiku");
 
-  const state: { products: RankedProduct[]; proposal?: PurchaseProposal; tool_calls: Array<{ name: string; summary: string }> } = {
+  const state: {
+    products: RankedProduct[];
+    proposal?: PurchaseProposal;
+    lastUrl?: string;
+    tool_calls: Array<{ name: string; summary: string }>;
+  } = {
     products: [],
     tool_calls: [],
   };
 
+  const prior = (ctx.history ?? []).slice(-6).map((h) => ({ role: h.role, content: h.content }));
   const messages: Array<Record<string, unknown>> = [
     { role: "system", content: SYSTEM_PROMPT },
+    ...prior,
     { role: "user", content: message },
   ];
 
-  for (let turn = 0; turn < 4; turn++) {
+  for (let turn = 0; turn < 8; turn++) {
     const res = await fetch(endpoint, {
       method: "POST",
       headers: {
@@ -299,7 +472,7 @@ async function runOpenAICompatible(
   }
 
   return {
-    reply: "I checked the catalog and prepared your options.",
+    reply: "I finished driving the browser computer and updated your workspace.",
     mode: provider,
     products: state.products,
     proposal: state.proposal,
@@ -313,14 +486,20 @@ async function runAnthropic(
   ctx: AgentToolContext
 ): Promise<AgentChatResult> {
   const model = cfg.model || "claude-3-5-haiku-latest";
-  const state: { products: RankedProduct[]; proposal?: PurchaseProposal; tool_calls: Array<{ name: string; summary: string }> } = {
+  const state: {
+    products: RankedProduct[];
+    proposal?: PurchaseProposal;
+    lastUrl?: string;
+    tool_calls: Array<{ name: string; summary: string }>;
+  } = {
     products: [],
     tool_calls: [],
   };
 
-  const messages: Array<Record<string, unknown>> = [{ role: "user", content: message }];
+  const prior = (ctx.history ?? []).slice(-6).map((h) => ({ role: h.role, content: h.content }));
+  const messages: Array<Record<string, unknown>> = [...prior, { role: "user", content: message }];
 
-  for (let turn = 0; turn < 4; turn++) {
+  for (let turn = 0; turn < 8; turn++) {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -380,7 +559,7 @@ async function runAnthropic(
   }
 
   return {
-    reply: "I checked the catalog and prepared your options.",
+    reply: "I finished driving the browser computer and updated your workspace.",
     mode: "anthropic",
     products: state.products,
     proposal: state.proposal,
@@ -400,18 +579,19 @@ async function runDeterministic(
 
   if (lower.includes("budget") || lower.includes("cap")) {
     const b = ctx.getBudget();
-    state.tool_calls.push({ name: "get_budget_status", summary: `Remaining €${b.remaining_today_eur.toFixed(2)}` });
+    state.tool_calls.push({ name: "get_budget_status", summary: `Remaining €${b.remaining_in_period_eur.toFixed(2)}` });
     return {
-      reply: `Your per-order cap is €${b.max_order_eur.toFixed(2)} and you have €${b.remaining_today_eur.toFixed(2)} remaining out of €${b.daily_budget_eur.toFixed(2)} today.`,
+      reply: `Spend mode: ${b.mode}. Your per-order cap is €${b.max_order_eur.toFixed(2)} and €${b.remaining_in_period_eur.toFixed(2)} remains out of €${b.period_budget_eur.toFixed(2)} (${b.period}).`,
       mode: "deterministic",
       products: [],
       tool_calls: state.tool_calls,
     };
   }
 
-  if (lower.includes("allbirds") && lower.includes("browse")) {
-    const out = await ctx.browseInSandbox("https://www.allbirds.com");
-    state.tool_calls.push({ name: "browse_url_in_sandbox", summary: `Opened ${out.url} (${out.provider})` });
+  const urlMatch = message.match(/https?:\/\/[^\s]+/i);
+  if (urlMatch) {
+    const out = await ctx.browseInSandbox(urlMatch[0]);
+    state.tool_calls.push({ name: "browser_goto", summary: `Opened ${out.url} (${out.provider})` });
     return {
       reply: `Opened ${out.url} inside the live browser sandbox (${out.provider}).`,
       mode: "deterministic",
@@ -446,10 +626,16 @@ async function runDeterministic(
     state.proposal = proposal;
     state.tool_calls.push({
       name: "propose_purchase",
-      summary: `Paused checkout for ${proposal.title} (€${proposal.price_eur.toFixed(2)})`,
+      summary:
+        proposal.status === "completed"
+          ? `YOLO completed ${proposal.title} (€${proposal.price_eur.toFixed(2)})`
+          : `Paused checkout for ${proposal.title} (€${proposal.price_eur.toFixed(2)})`,
     });
     return {
-      reply: `Found ${proposal.title} (€${proposal.price_eur.toFixed(2)}). Browser sandbox paused before card entry (BL-1). Click Approve to unlock card •••• 4242.`,
+      reply:
+        proposal.status === "completed"
+          ? `Order completed automatically via YOLO cap! Receipt: ${proposal.receipt_id}.`
+          : `Found ${proposal.title} (€${proposal.price_eur.toFixed(2)}). Browser sandbox paused before card entry (BL-1). Tap Approve to unlock card •••• 4242.`,
       mode: "deterministic",
       products: [pass],
       proposal,

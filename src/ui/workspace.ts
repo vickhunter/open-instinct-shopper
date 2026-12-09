@@ -622,14 +622,25 @@ export function renderWorkspaceHtml(): string {
           <button type="button" onclick="toggleVaultForm()" style="background:transparent;border:1px solid #3D3833;color:#E7E2D8;border-radius:6px;padding:3px 7px;font-size:10.5px;cursor:pointer">Edit</button>
         </div>
         <form class="vault-form" id="vault-form">
-          <input id="vf-name" placeholder="Cardholder" value="Victor Motricala" />
-          <input id="vf-email" placeholder="Receipt email" value="victor@hfarm-meetup.dev" />
-          <input id="vf-num" placeholder="Sandbox card number" value="4242 4242 4242 4242" />
+          <div class="mono-label" style="color:#B4ACA2;margin:4px 0 6px">Card (Sandbox or Disposable Revolut)</div>
+          <input id="vf-name" placeholder="Cardholder Name" value="Victor Motricala" />
+          <input id="vf-email" placeholder="Receipt Email" value="victor@hfarm-meetup.dev" />
+          <input id="vf-num" placeholder="Card Number (e.g. 4242... or Revolut virtual)" value="4242 4242 4242 4242" />
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
             <input id="vf-exp" placeholder="MM/YY" value="09/28" />
             <input id="vf-cvc" placeholder="CVC" value="424" />
           </div>
-          <button class="oi-btn oi-btn-orange oi-btn-sm" style="width:100%" type="submit">Save to Vault</button>
+          <div class="mono-label" style="color:#B4ACA2;margin:6px 0">Shipping Address</div>
+          <input id="vf-street" placeholder="Street &amp; Number" value="Via Sile 41, H-FARM Campus" />
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <input id="vf-city" placeholder="City" value="Roncade (TV)" />
+            <input id="vf-postal" placeholder="Postal Code" value="31056" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <input id="vf-country" placeholder="Country" value="Italy" />
+            <input id="vf-phone" placeholder="Phone" value="+39 0422 789611" />
+          </div>
+          <button class="oi-btn oi-btn-orange oi-btn-sm" style="width:100%;margin-top:4px" type="submit">Save Card &amp; Address to Vault</button>
         </form>
       </div>
 
@@ -961,12 +972,17 @@ export function renderWorkspaceHtml(): string {
           buyer_email: document.getElementById('vf-email').value,
           card_number: document.getElementById('vf-num').value,
           expiry: document.getElementById('vf-exp').value,
-          cvc: document.getElementById('vf-cvc').value
+          cvc: document.getElementById('vf-cvc').value,
+          street: document.getElementById('vf-street').value,
+          city: document.getElementById('vf-city').value,
+          postal_code: document.getElementById('vf-postal').value,
+          country: document.getElementById('vf-country').value,
+          phone: document.getElementById('vf-phone').value
         })
       });
       document.getElementById('vault-form').classList.remove('open');
       await refreshSidebar();
-      addBubble('agent', 'Updated sandbox Card Vault credentials.');
+      addBubble('agent', 'Updated Vault card &amp; shipping address (card remains sealed until approval).');
     });
 
     window.stopAgentRun = async () => {
