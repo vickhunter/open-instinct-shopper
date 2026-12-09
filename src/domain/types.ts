@@ -61,6 +61,9 @@ export type ProposalStatus =
   | "completed"
   | "rejected";
 
+export type SpendMode = "approval_required" | "autonomous_cap";
+export type BudgetPeriod = "day" | "week" | "month";
+
 export interface PurchaseProposal {
   id: string;
   approval_token: string;
@@ -77,6 +80,7 @@ export interface PurchaseProposal {
   created_at: string;
   decided_at?: string;
   approved_by?: string;
+  fallback_reason?: string;
   payment_mode?: "stripe_live" | "stripe_test" | "sandbox_demo";
   checkout_url?: string;
   receipt_id?: string;
@@ -85,9 +89,24 @@ export interface PurchaseProposal {
 export interface BudgetConfig {
   max_order_eur: number;
   daily_budget_eur: number;
+  mode?: SpendMode;
+  period?: BudgetPeriod;
+  period_budget_eur?: number;
+}
+
+export interface SpendPolicy {
+  mode: SpendMode;
+  period: BudgetPeriod;
+  max_order_eur: number;
+  period_budget_eur: number;
 }
 
 export interface BudgetStatus extends BudgetConfig {
+  mode: SpendMode;
+  period: BudgetPeriod;
+  period_budget_eur: number;
+  spent_in_period_eur: number;
+  remaining_in_period_eur: number;
   spent_today_eur: number;
   remaining_today_eur: number;
   pending_count: number;

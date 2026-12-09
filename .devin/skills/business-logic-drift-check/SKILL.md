@@ -15,7 +15,7 @@ Read:
 ## Step 2: Audit the PR Diff Against Every Rule
 Check every changed file in the PR against each invariant:
 
-- **BL-1 (Human-in-the-Loop Approval)**: Does any code path (including `POST /mcp`) unlock the Vault, call Stripe, or mark a proposal `completed` without verifying an out-of-band human `proposal_id` + `approval_token`? Is re-approval idempotent?
+- **BL-1 (Policy-Gated Approval)**: In `approval_required` mode, does any code path (including `POST /mcp`) unlock the Vault or complete a purchase without an out-of-band human `proposal_id` + `approval_token`? In `autonomous_cap` (YOLO) mode, can an LLM or `/mcp` tool ever self-enable YOLO mode or raise caps? (Must be NO — human Vault UI/env only.) Does over-cap YOLO spend fall back to `pending_approval`? Is re-approval idempotent?
 - **BL-2 (Hard Spend-Cap Enforcement)**: Are `max_order_eur` and `daily_budget_eur` checked both at proposal creation AND at approval time?
 - **BL-3 (Mandatory Sponsored Disclosure)**: Do all Allagio/affiliate items preserve `sponsored: true` and a non-empty `disclosure` across Web UI, Slack, Telegram, and MCP?
 - **BL-4 (Transparent Ranking)**: Does every recommendation include `match_score`, `reason`, and `source`?

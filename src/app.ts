@@ -316,29 +316,21 @@ export function createApp(config: AppConfig) {
           provider: st.sandbox_provider ?? "local_playwright",
         };
       },
-      proposePurchase: async (product, ch, launchVm) => {
-        const proposal = proposals.createProposal({
-          product_id: product.id,
-          title: product.title,
-          merchant: product.merchant,
-          price_eur: product.price_eur,
-          currency: product.currency,
-          product_url: product.tracked_url ?? product.product_url,
-          sponsored: product.sponsored,
-          disclosure: product.disclosure,
-          channel: ch,
-        });
-        if (vmEnabled && launchVm) {
-          const vSummary = vault.getSummary();
-          await browserAgent.startCheckoutForProposal({
-            proposal,
-            targetUrl: resolveUrlForVm(proposal.product_url),
-            buyerName: vSummary.holder_name,
-            buyerEmail: vSummary.buyer_email,
-          });
-        }
-        return proposal;
-      },
+      proposePurchase: async (product, ch, launchVm) =>
+        submitPolicyAwarePurchase(
+          {
+            product_id: product.id,
+            title: product.title,
+            merchant: product.merchant,
+            price_eur: product.price_eur,
+            currency: product.currency,
+            product_url: product.tracked_url ?? product.product_url,
+            sponsored: product.sponsored,
+            disclosure: product.disclosure,
+            channel: ch,
+          },
+          launchVm
+        ),
     });
 
     return c.json(result);
@@ -369,8 +361,60 @@ export function createApp(config: AppConfig) {
     return c.json(response);
   });
 
-  // Budget status (BL-2)
+  // Budget status & Spend Policy (BL-1, BL-2, FR-9 — human Vault UI only, never exposed to LLM/MCP)
   app.get("/api/budget", (c) => c.json(proposals.getBudgetStatus()));
+  app.get("/api/policy", (c) =>
+    c.json({
+      policy: proposals.getPolicy(),
+      budget: proposals.getBudgetStatus(),
+    })
+  );
+  app.post("/api/policy", async (c) => {
+    try {
+      const body = (await c.req.json()) as {
+        mode?: "approval_required" | "autonomous_cap";
+        period?: "day" | "week" | "month";
+        max_order_eur?: number;
+        period_budget_eur?: number;
+      };
+      const policy = proposals.updatePolicy(body);
+      return c.json({ policy, budget: proposals.getBudgetStatus() });
+    } catch (err) {
+      if (err instanceof DomainError) {
+        return c.json({ error: err.message, code: err.code }, err.statusCode as 400 | 422);
+      }
+      throw err;
+    }
+  });
+
+  async function submitPolicyAwarePurchase(
+    input: {
+      product_id: string;
+      title: string;
+      merchant: string;
+      price_eur: number;
+      currency?: string;
+      product_url?: string;
+      sponsored?: boolean;
+      disclosure?: string;
+      channel: Channel;
+    },
+    launchBrowserVm: boolean
+  ) {
+    const proposal = await proposals.submitPurchase(input, paymentExecutor);
+
+    if (proposal.status === "pending_approval" && vmEnabled && launchBrowserVm) {
+      const vSummary = vault.getSummary();
+      await browserAgent.startCheckoutForProposal({
+        proposal,
+        targetUrl: resolveUrlForVm(proposal.product_url),
+        buyerName: vSummary.holder_name,
+        buyerEmail: vSummary.buyer_email,
+      });
+    }
+
+    return proposal;
+  }
 
   // List proposals
   app.get("/api/proposals", (c) =>
@@ -393,20 +437,13 @@ export function createApp(config: AppConfig) {
         launch_browser_vm?: boolean;
       };
 
-      const proposal = proposals.createProposal({
-        ...body,
-        channel: body.channel ?? "web",
-      });
-
-      if (vmEnabled && body.launch_browser_vm) {
-        const vSummary = vault.getSummary();
-        await browserAgent.startCheckoutForProposal({
-          proposal,
-          targetUrl: resolveUrlForVm(proposal.product_url),
-          buyerName: vSummary.holder_name,
-          buyerEmail: vSummary.buyer_email,
-        });
-      }
+      const proposal = await submitPolicyAwarePurchase(
+        {
+          ...body,
+          channel: body.channel ?? "web",
+        },
+        Boolean(body.launch_browser_vm)
+      );
 
       // Notify Slack & Telegram asynchronously if configured
       await Promise.allSettled([
@@ -667,38 +704,31 @@ export function createApp(config: AppConfig) {
             provider: st.sandbox_provider ?? "local_playwright",
           };
         },
-        proposePurchase: async (product, ch, launchVm) => {
-          const proposal = proposals.createProposal({
-            product_id: product.id,
-            title: product.title,
-            merchant: product.merchant,
-            price_eur: product.price_eur,
-            currency: product.currency,
-            product_url: product.tracked_url ?? product.product_url,
-            sponsored: product.sponsored,
-            disclosure: product.disclosure,
-            channel: ch,
-          });
-          if (vmEnabled && launchVm) {
-            const vSummary = vault.getSummary();
-            await browserAgent.startCheckoutForProposal({
-              proposal,
-              targetUrl: resolveUrlForVm(proposal.product_url),
-              buyerName: vSummary.holder_name,
-              buyerEmail: vSummary.buyer_email,
-            });
-          }
-          return proposal;
-        },
+        proposePurchase: async (product, ch, launchVm) =>
+          submitPolicyAwarePurchase(
+            {
+              product_id: product.id,
+              title: product.title,
+              merchant: product.merchant,
+              price_eur: product.price_eur,
+              currency: product.currency,
+              product_url: product.tracked_url ?? product.product_url,
+              sponsored: product.sponsored,
+              disclosure: product.disclosure,
+              channel: ch,
+            },
+            launchVm
+          ),
       });
 
       await sendTelegramMessage({
         botToken: config.telegramBotToken,
         chatId,
         text: result.reply,
-        replyMarkup: result.proposal
-          ? buildTelegramApprovalKeyboard(result.proposal)
-          : undefined,
+        replyMarkup:
+          result.proposal && result.proposal.status === "pending_approval"
+            ? buildTelegramApprovalKeyboard(result.proposal)
+            : undefined,
       });
       return c.json({ ok: true, result });
     }

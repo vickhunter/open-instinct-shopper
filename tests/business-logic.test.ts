@@ -283,4 +283,74 @@ describe("BL-5 & BL-6: Offline Fallback & Multi-Channel Parity (Web, Slack, Tele
     expect(tgData.ok).toBe(true);
     expect(tgData.result.reply).toContain("per-order cap");
   });
+
+  it("supports YOLO autonomous_cap mode with day/week/month caps and manual-approval fallback when over cap (BL-1, BL-2, FR-9, FR-10)", async () => {
+    const app = makeTestApp();
+
+    // Switch to YOLO Auto-Spend with a €15/week cap (human-only /api/policy)
+    const polRes = await app.request("/api/policy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "autonomous_cap",
+        period: "week",
+        period_budget_eur: 15,
+        max_order_eur: 25,
+      }),
+    });
+    expect(polRes.status).toBe(200);
+
+    // 1. Order within €15/week cap auto-completes hands-free (approved_by: autonomous_policy)
+    const autoRes = await app.request("/api/proposals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product_id: "hfarm-espresso-pass-01",
+        title: "H-FARM Espresso Pass",
+        merchant: "Caffè H-FARM",
+        price_eur: 10,
+        channel: "web",
+      }),
+    });
+    expect(autoRes.status).toBe(201);
+    const autoData = (await autoRes.json()) as {
+      proposal: { status: string; approved_by?: string; receipt_id?: string };
+    };
+    expect(autoData.proposal.status).toBe("completed");
+    expect(autoData.proposal.approved_by).toBe("autonomous_policy");
+    expect(autoData.proposal.receipt_id).toBeTruthy();
+
+    // 2. Next €10 order exceeds remaining €5/week cap -> falls back to pending_approval (no auto-charge!)
+    const overRes = await app.request("/api/proposals", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product_id: "hfarm-roast-bag-01",
+        title: "Treviso Roast",
+        merchant: "Caffè H-FARM",
+        price_eur: 10,
+        channel: "web",
+      }),
+    });
+    expect(overRes.status).toBe(201);
+    const overData = (await overRes.json()) as {
+      proposal: { id: string; approval_token: string; status: string; fallback_reason?: string };
+    };
+    expect(overData.proposal.status).toBe("pending_approval");
+    expect(overData.proposal.fallback_reason).toContain("paused for manual human approval");
+
+    // 3. Explicit human approval overrides the fallback and completes the order
+    const approveRes = await app.request(`/api/proposals/${overData.proposal.id}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        approval_token: overData.proposal.approval_token,
+        approved_by: "victor",
+      }),
+    });
+    expect(approveRes.status).toBe(200);
+    const approved = (await approveRes.json()) as { proposal: { status: string; approved_by: string } };
+    expect(approved.proposal.status).toBe("completed");
+    expect(approved.proposal.approved_by).toBe("victor");
+  });
 });

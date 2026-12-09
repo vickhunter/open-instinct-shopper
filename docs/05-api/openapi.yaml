@@ -129,6 +129,28 @@ paths:
       responses:
         "200":
           description: Telegram webhook acknowledgement
+  /api/policy:
+    get:
+      summary: Return current Spend Policy (approval_required vs autonomous_cap + day/week/month cap)
+      responses:
+        "200":
+          description: Current SpendPolicy and window usage
+    post:
+      summary: Human-only Spend Policy update (FR-9; never exposed to LLM or MCP tools)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mode: { type: string, enum: [approval_required, autonomous_cap] }
+                period: { type: string, enum: [day, week, month] }
+                period_budget_eur: { type: number }
+                max_order_eur: { type: number }
+      responses:
+        "200":
+          description: Updated SpendPolicy
   /mcp:
     post:
       summary: JSON-RPC 2.0 MCP server endpoint (shop_search, propose_purchase, approve_purchase, get_budget_status)

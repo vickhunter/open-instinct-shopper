@@ -4,19 +4,21 @@
 
 ---
 
-## BL-1: Human-in-the-Loop Purchase Approval
-- The personal shopper **must never** execute a payment or charge a card autonomously.
-- Every purchase must pass through two explicit states:
-  1. `pending_approval` — created when a buyer (or agent) proposes an item.
-  2. `approved` → `completed` (or `rejected` / `expired`) — only after an explicit human approval action carrying the matching `proposal_id` and `approval_token`.
+## BL-1: Policy-Gated Purchase Approval (Safe Harness vs Autonomous YOLO Mode)
+- The Vault supports two explicit spend modes configured **only by the human** (via Vault UI or environment config):
+  1. **`approval_required` (Default — Safe Harness):** The agent must never execute a payment autonomously. Every purchase pauses at `pending_approval` and transitions to `completed` only after an explicit human approval carrying the matching `proposal_id` and `approval_token`.
+  2. **`autonomous_cap` (Opt-in — YOLO Auto-Spend):** Within the human's configured `max_order_eur` and rolling `period_budget_eur` (`day` / `week` / `month`), the agent may automatically unlock the Vault and complete checkout (`approved_by: "autonomous_policy"`).
+  3. **Automatic Fallback When Over Autonomous Cap:** If a purchase exceeds the remaining `period_budget_eur` (or `max_order_eur` in YOLO mode while still valid for manual override), the agent **must not auto-charge**; instead, it falls back to `pending_approval` with a `fallback_reason` explaining why manual human approval is required.
+- **Security Invariant:** Neither the LLM agent nor `/mcp` external agents may switch the Vault into `autonomous_cap` mode or raise spend limits.
 - Re-approving an already `completed` or `rejected` proposal must be idempotent and must not create a second charge.
 
-## BL-2: Hard Spend-Cap Enforcement
-- Every purchase proposal is validated against two limits:
+## BL-2: Hard Spend-Cap Enforcement (Per-Order & Rolling Day / Week / Month)
+- Every purchase proposal is validated against:
   - `max_order_eur` (default: `25.00 EUR`) — maximum allowed price for a single order.
-  - `daily_budget_eur` (default: `50.00 EUR`) — maximum cumulative approved spend in the current UTC day.
-- If an item's total exceeds `max_order_eur` or `remaining_daily_budget_eur`, the system **must reject** proposal creation with a structured `BUDGET_EXCEEDED` error and explain the remaining budget.
-- Budget checks must run both at **proposal creation** and again at **approval time** (to prevent race conditions).
+  - `period_budget_eur` (default: `50.00 EUR`) over a configurable rolling window `period`: `"day"` (24h / UTC day), `"week"` (7 days), or `"month"` (30 days).
+- In `approval_required` mode, if an item exceeds `max_order_eur` or remaining period budget, the system **must reject** proposal creation with a structured `BUDGET_EXCEEDED` error.
+- In `autonomous_cap` mode, orders within both caps auto-execute; orders exceeding the autonomous cap **fall back to `pending_approval`** for explicit human review (while still recording the over-cap reason).
+- Budget checks must run both at **proposal creation** and again at **approval/execution time** (to prevent race conditions).
 
 ## BL-3: Mandatory Sponsored Disclosure (FTC / EU Compliance)
 - Any recommendation sourced from an affiliate or sponsored network (such as Allagio) **must** carry:

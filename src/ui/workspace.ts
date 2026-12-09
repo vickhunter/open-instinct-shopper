@@ -505,6 +505,83 @@ export function renderWorkspaceHtml(): string {
       gap: 8px;
       margin-bottom: 16px;
     }
+    .policy-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px;
+      margin-bottom: 14px;
+    }
+    .policy-box.yolo {
+      border-color: #F59E0B;
+      background: #FFFBEB;
+    }
+    .seg {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      margin-top: 6px;
+    }
+    .seg button {
+      border: 0;
+      background: transparent;
+      padding: 6px 8px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .seg button.active {
+      background: var(--ink);
+      color: #FFFFFF;
+    }
+    .seg button.active.yolo-btn {
+      background: #D97706;
+      color: #FFFFFF;
+    }
+    .policy-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .policy-row label {
+      display: block;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 9.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+    .policy-row select,
+    .policy-row input {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-family: inherit;
+    }
+    .cap-bar {
+      height: 6px;
+      border-radius: 999px;
+      background: #E6E2DA;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .cap-fill {
+      height: 100%;
+      background: var(--blue);
+      transition: width 0.25s ease;
+    }
+    .cap-fill.warn { background: #D97706; }
+    .cap-fill.full { background: var(--red); }
     .vstat {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -667,13 +744,43 @@ export function renderWorkspaceHtml(): string {
         <button class="btn btn-dark" style="width:100%" type="submit">Save to Vault</button>
       </form>
 
+      <div class="policy-box" id="policy-box">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="sec-title" style="margin:0">Spend Policy (BL-1 · BL-2)</div>
+          <span id="policy-badge" style="font-family:'IBM Plex Mono',monospace;font-size:9.5px;font-weight:700;color:var(--green)">SAFE HARNESS</span>
+        </div>
+        <div class="seg" role="group" aria-label="Spend mode">
+          <button type="button" id="mode-approval" class="active" onclick="setSpendMode('approval_required')">Approval Required</button>
+          <button type="button" id="mode-yolo" onclick="setSpendMode('autonomous_cap')">YOLO Auto-Spend</button>
+        </div>
+        <div class="policy-row">
+          <div>
+            <label for="pol-period">Cap Window</label>
+            <select id="pol-period">
+              <option value="day">Per Day</option>
+              <option value="week">Per Week</option>
+              <option value="month">Per Month</option>
+            </select>
+          </div>
+          <div>
+            <label for="pol-limit">Hard Cap (€)</label>
+            <input id="pol-limit" type="number" min="1" step="1" value="50" />
+          </div>
+        </div>
+        <div class="cap-bar"><div class="cap-fill" id="cap-fill" style="width:0%"></div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+          <span id="pol-note" style="font-size:11px;color:var(--muted)">Pauses before payment.</span>
+          <button type="button" class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="saveSpendPolicy()">Apply Cap</button>
+        </div>
+      </div>
+
       <div class="vault-stats">
         <div class="vstat">
           <div class="vstat-l">PER-ORDER CAP</div>
           <div class="vstat-v" id="b-order">€25</div>
         </div>
         <div class="vstat">
-          <div class="vstat-l">REMAINING TODAY</div>
+          <div class="vstat-l" id="b-rem-label">REMAINING (DAY)</div>
           <div class="vstat-v" id="b-rem">€50.00</div>
         </div>
       </div>
@@ -817,8 +924,7 @@ export function renderWorkspaceHtml(): string {
       document.getElementById('top-pills').innerHTML = [
         { l: h.connectors.e2b ? 'E2B Cloud Sandbox' : 'Chromium VM', on: true },
         { l: 'LLM: ' + h.connectors.llm, on: h.connectors.llm !== 'deterministic' },
-        { l: 'Stripe: ' + h.connectors.stripe, on: h.connectors.stripe !== 'sandbox_demo' },
-        { l: 'Slack', on: h.connectors.slack },
+        { l: b.mode === 'autonomous_cap' ? 'YOLO: €' + b.period_budget_eur + '/' + b.period : 'Mode: Approval', on: b.mode === 'autonomous_cap' },
         { l: 'Telegram', on: h.connectors.telegram },
         { l: 'MCP /mcp', on: true }
       ].map(x => '<span class="pill ' + (x.on ? 'live' : '') + '">' + x.l + '</span>').join('');
@@ -829,7 +935,29 @@ export function renderWorkspaceHtml(): string {
       document.getElementById('vault-holder').textContent = v.holder_name.toUpperCase();
       document.getElementById('vault-exp').textContent = v.expiry;
       document.getElementById('b-order').textContent = '€' + b.max_order_eur.toFixed(0);
-      document.getElementById('b-rem').textContent = '€' + b.remaining_today_eur.toFixed(2);
+      document.getElementById('b-rem-label').textContent = 'REMAINING (' + (b.period || 'day').toUpperCase() + ')';
+      document.getElementById('b-rem').textContent = '€' + (b.remaining_in_period_eur ?? b.remaining_today_eur).toFixed(2);
+
+      const isYolo = b.mode === 'autonomous_cap';
+      const pBox = document.getElementById('policy-box');
+      pBox.className = 'policy-box' + (isYolo ? ' yolo' : '');
+      document.getElementById('policy-badge').textContent = isYolo ? 'YOLO ARMED' : 'SAFE HARNESS';
+      document.getElementById('policy-badge').style.color = isYolo ? '#B45309' : 'var(--green)';
+      document.getElementById('mode-approval').className = isYolo ? '' : 'active';
+      document.getElementById('mode-yolo').className = isYolo ? 'active yolo-btn' : '';
+      document.getElementById('pol-period').value = b.period || 'day';
+      if (document.activeElement !== document.getElementById('pol-limit')) {
+        document.getElementById('pol-limit').value = String(b.period_budget_eur ?? b.daily_budget_eur);
+      }
+      const spent = b.spent_in_period_eur ?? b.spent_today_eur ?? 0;
+      const cap = b.period_budget_eur ?? b.daily_budget_eur ?? 50;
+      const pct = Math.min(100, Math.round((spent / Math.max(1, cap)) * 100));
+      const fill = document.getElementById('cap-fill');
+      fill.style.width = pct + '%';
+      fill.className = 'cap-fill' + (pct >= 90 ? ' full' : pct >= 70 ? ' warn' : '');
+      document.getElementById('pol-note').textContent = isYolo
+        ? 'Auto-spends up to €' + cap + '/' + b.period + '; over-cap asks you.'
+        : 'Every purchase pauses for your approval.';
 
       const list = document.getElementById('approvals-list');
       if (!p.proposals.length) {
@@ -847,11 +975,43 @@ export function renderWorkspaceHtml(): string {
             '</div>';
         return '<div class="prop-box ' + item.status + '">' +
           '<div style="display:flex;justify-content:space-between;gap:8px"><strong>' + item.title + '</strong><span>€' + item.price_eur.toFixed(2) + '</span></div>' +
-          '<div style="font-family:IBM Plex Mono,monospace;font-size:10px;color:var(--muted);margin-top:4px">' + item.status + ' · via ' + item.channel + '</div>' +
+          '<div style="font-family:IBM Plex Mono,monospace;font-size:10px;color:var(--muted);margin-top:4px">' + item.status + ' · via ' + item.channel + (item.approved_by === 'autonomous_policy' ? ' · YOLO' : '') + '</div>' +
+          (item.fallback_reason ? '<div style="font-size:11px;color:#B45309;margin-top:4px">' + item.fallback_reason + '</div>' : '') +
           btns +
         '</div>';
       }).join('');
     }
+
+    window.setSpendMode = async (mode) => {
+      const period = document.getElementById('pol-period').value;
+      const limit = Number(document.getElementById('pol-limit').value) || 50;
+      await fetch('/api/policy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, period, period_budget_eur: limit })
+      });
+      await refreshSidebar();
+      addBubble('agent', mode === 'autonomous_cap'
+        ? '<strong>YOLO Auto-Spend enabled</strong> (cap €' + limit + '/' + period + '). Orders within cap execute automatically; over-cap orders fall back to manual approval.'
+        : '<strong>Approval Required mode enabled.</strong> Every purchase will pause before card entry.');
+    };
+
+    window.saveSpendPolicy = async () => {
+      const isYolo = document.getElementById('mode-yolo').classList.contains('active');
+      const period = document.getElementById('pol-period').value;
+      const limit = Number(document.getElementById('pol-limit').value) || 50;
+      await fetch('/api/policy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: isYolo ? 'autonomous_cap' : 'approval_required',
+          period,
+          period_budget_eur: limit
+        })
+      });
+      await refreshSidebar();
+      addBubble('agent', 'Updated Spend Policy cap to <strong>€' + limit + ' / ' + period + '</strong>.');
+    };
 
     window.toggleVaultForm = () => {
       document.getElementById('vault-form').classList.toggle('open');

@@ -184,16 +184,26 @@ async function executeTool(
       const launch = args.launch_browser_vm !== false;
       const proposal = await ctx.proposePurchase(product, ctx.channel, launch);
       state.proposal = proposal;
+      const isAutoDone = proposal.status === "completed";
       state.tool_calls.push({
         name,
-        summary: `Paused checkout for ${proposal.title} (€${proposal.price_eur.toFixed(2)})`,
+        summary: isAutoDone
+          ? `Auto-completed ${proposal.title} (€${proposal.price_eur.toFixed(2)}) via YOLO policy`
+          : `Paused checkout for ${proposal.title} (€${proposal.price_eur.toFixed(2)})`,
       });
       return JSON.stringify({
         proposal_id: proposal.id,
         status: proposal.status,
         title: proposal.title,
         price_eur: proposal.price_eur,
-        note: "Browser sandbox paused before card entry (BL-1). Ask the user to click Approve.",
+        approved_by: proposal.approved_by,
+        receipt_id: proposal.receipt_id,
+        fallback_reason: proposal.fallback_reason,
+        note: isAutoDone
+          ? `YOLO autonomous spend cap allowed this order. Payment completed automatically (Receipt: ${proposal.receipt_id}).`
+          : proposal.fallback_reason
+          ? `${proposal.fallback_reason} Ask the user to click Approve & Pay.`
+          : "Browser sandbox paused before card entry (BL-1). Ask the user to click Approve & Pay.",
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

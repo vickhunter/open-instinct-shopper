@@ -49,6 +49,8 @@ flowchart LR
 | **FR-6** | Expose a Slack webhook (`/api/webhooks/slack`) supporting `/shop <query>`, mentions, and Block Kit approval buttons. | BL-6 |
 | **FR-7** | Expose a Telegram webhook (`/api/webhooks/telegram`) supporting `/shop <query>`, `/budget`, and inline keyboard approval buttons. | BL-6 |
 | **FR-8** | Expose an MCP JSON-RPC server (`POST /mcp`) so external agents (Devin, Claude, etc.) can invoke `shop_search`, `propose_purchase`, `get_budget_status`, and human-token-gated `approve_purchase`. | BL-1, BL-6 |
+| **FR-9** | Provide human-only Spend Policy controls (`GET/POST /api/policy` + Vault UI) to switch between `approval_required` and `autonomous_cap` (YOLO) and configure a rolling `day`, `week`, or `month` spend limit. | BL-1, BL-2 |
+| **FR-10** | Record an explicit audit trail (`approved_by: "human:..."` vs `"autonomous_policy"`, plus `fallback_reason` when YOLO falls back to manual approval). | BL-1, BL-2 |
 
 ## 4. Non-Functional Requirements
 
