@@ -703,9 +703,13 @@ export class BrowserAgentManager {
       if (submitted) break;
       submitted = await f
         .evaluate(`(() => {
-          const btns = Array.from(document.querySelectorAll('button[type="submit"], button, input[type="submit"]'));
-          const pay = btns.find(b => b.getBoundingClientRect().width > 0 && /^(pay|subscribe|complete order|place order|buy now|start trial)/i.test((b.innerText || b.value || '').trim()));
-          if (pay) { pay.click(); return true; }
+          const isExpress = (t) => /^(pay with|link|apple pay|google pay)/i.test(t);
+          const isPay = (t) => /^(pay(\\s|$|€|\\$|£|\\d)|subscribe|complete order|place order|buy now|start trial)/i.test(t) && !isExpress(t);
+          const submits = Array.from(document.querySelectorAll('button[type="submit"], input[type="submit"]'));
+          const others = Array.from(document.querySelectorAll('button'));
+          const pick = (list) => list.find(b => !b.disabled && b.getBoundingClientRect().width > 50 && isPay((b.innerText || b.value || '').trim()));
+          const pay = pick(submits) || pick(others);
+          if (pay) { pay.scrollIntoView({ block: 'center' }); pay.click(); return true; }
           return false;
         })()`)
         .then((x) => Boolean(x))
