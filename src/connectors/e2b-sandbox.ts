@@ -53,6 +53,7 @@ export class E2BSandboxManager {
           apiKey: string;
           resolution?: [number, number];
           timeoutMs?: number;
+          network?: { allowPublicTraffic?: boolean };
         }) => Promise<E2BDesktopHandle>;
       };
     };
@@ -60,6 +61,7 @@ export class E2BSandboxManager {
       apiKey: this.apiKey,
       resolution: [1280, 720],
       timeoutMs: 10 * 60 * 1000,
+      network: { allowPublicTraffic: true },
     });
     await sandbox.stream.start();
     const streamUrl = sandbox.stream.getUrl();
