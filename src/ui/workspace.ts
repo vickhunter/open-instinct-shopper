@@ -778,7 +778,12 @@ export function renderWorkspaceHtml(): string {
         state.status === 'idle' ? '' : 'running'
       );
       if (state.frame_data_url) {
-        vmViewport.innerHTML = '<img src="' + state.frame_data_url + '" alt="Live Agent Browser VM" />';
+        const e2bBtn = state.e2b_stream_url
+          ? '<a href="' + state.e2b_stream_url + '" target="_blank" rel="noopener" style="position:absolute;top:10px;right:10px;background:#101216;color:#FFFFFF;border:1px solid #343C4C;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:600;text-decoration:none">Open Live E2B VNC</a>'
+          : '';
+        vmViewport.innerHTML = '<img src="' + state.frame_data_url + '" alt="Live Agent Browser VM" />' + e2bBtn;
+      } else if (state.e2b_stream_url) {
+        vmViewport.innerHTML = '<iframe src="' + state.e2b_stream_url + '" style="width:100%;height:100%;border:0" title="Live E2B Desktop Sandbox"></iframe>';
       }
       if (state.steps && state.steps.length) {
         vmLog.innerHTML = state.steps.map(s =>
