@@ -1028,8 +1028,14 @@ export function renderWorkspaceHtml(): string {
         ? 'Auto-spends up to €' + cap + '/' + b.period + '; over-cap asks you.'
         : 'Every purchase pauses for your approval.';
 
-      const activePending = (p.proposals || []).find(item => item.status === 'pending_approval');
-      if (activePending) syncApprovalPanels(activePending);
+      const latest = (p.proposals || [])[0];
+      const vmWaiting = !lastVmState || lastVmState.status === 'awaiting_approval';
+      if (latest && latest.status === 'pending_approval' && vmWaiting) {
+        syncApprovalPanels(latest);
+      } else {
+        pausedProposal = null;
+        syncApprovalPanels(null);
+      }
 
       const list = document.getElementById('approvals-list');
       if (!p.proposals.length) {
@@ -1195,17 +1201,21 @@ export function renderWorkspaceHtml(): string {
     };
 
     window.rejectNow = async (id) => {
-      const res = await fetch('/api/proposals/' + id + '/reject', { method: 'POST' });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        addBubble('agent', '<strong style="color:var(--danger)">Decline failed:</strong> ' + (data.error || ('HTTP ' + res.status)));
+      try {
+        const res = await fetch('/api/proposals/' + id + '/reject', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          addBubble('agent', '<strong style="color:var(--danger)">Decline failed:</strong> ' + (data.error || ('HTTP ' + res.status)));
+          await refreshSidebar();
+          return;
+        }
+        pausedProposal = null;
+        syncApprovalPanels(null);
+        addBubble('agent', 'Declined payment for ' + id + '. Card remained sealed.');
         await refreshSidebar();
-        return;
+      } catch (err) {
+        addBubble('agent', '<strong style="color:var(--danger)">Decline failed:</strong> Network error — ' + (err && err.message ? err.message : 'request blocked or offline') + '. Proposal remains pending.');
       }
-      pausedProposal = null;
-      syncApprovalPanels(null);
-      addBubble('agent', 'Declined payment for ' + id + '. Card remained sealed.');
-      await refreshSidebar();
     };
 
     // Tactile Hold-to-Approve (650ms hold OR accessible click/keyboard fallback)
@@ -1449,7 +1459,7 @@ export function renderWorkspaceHtml(): string {
         triggerOneEuroDemo();
       } else if (initialPrompt) {
         const inp = document.getElementById('chat-text');
-        if (inp) inp.value = initialPrompt;
+        if (inp) inp.value = '';
         handleChatCommand(initialPrompt);
       }
     });

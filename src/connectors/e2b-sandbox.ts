@@ -135,7 +135,7 @@ export class E2BSandboxManager {
 
     if (!existingChrome) {
       await this.handle.commands.run(
-        "setsid env DISPLAY=:0 google-chrome --no-sandbox --disable-dev-shm-usage --no-first-run --no-default-browser-check --start-maximized --remote-debugging-port=9222 --remote-allow-origins='*' --user-data-dir=/tmp/pip-chrome about:blank </dev/null >/tmp/pip-chrome.log 2>&1 &"
+        "setsid env DISPLAY=:0 google-chrome --no-sandbox --test-type --disable-dev-shm-usage --no-first-run --no-default-browser-check --start-maximized --remote-debugging-port=9222 --remote-allow-origins='*' --user-data-dir=/tmp/pip-chrome about:blank </dev/null >/tmp/pip-chrome.log 2>&1 &"
       );
     }
     await this.handle.commands.run(

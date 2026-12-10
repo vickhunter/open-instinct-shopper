@@ -307,7 +307,7 @@ export function renderComparisonHtml(): string {
           <div class="mono-label" style="color:#A8A095;margin-top:3px">NO CARD ACCESS UNTIL YOU APPROVE IN THE LIVE RUN VIEW</div>
         </div>
         <div style="display:flex;gap:8px">
-          <a href="/app?prompt=Why%20did%20you%20pick%20the%20H-FARM%20Espresso%20Pass%20over%20the%20other%20options%3F" class="oi-btn oi-btn-paper oi-btn-sm">Ask why</a>
+          <a href="/app?prompt=Search%20coffee%20options%20and%20explain%20why%20the%20%E2%82%AC1.00%20H-FARM%20Espresso%20Pass%20ranks%20%231%20over%20the%20other%20options%20on%20price%20and%20value" class="oi-btn oi-btn-paper oi-btn-sm">Ask why</a>
           <a href="/app?autostart=espresso" class="oi-btn oi-btn-orange oi-btn-sm">Select Espresso Pass</a>
         </div>
       </div>
